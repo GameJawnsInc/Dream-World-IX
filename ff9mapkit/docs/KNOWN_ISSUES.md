@@ -92,7 +92,8 @@ player earns in one story comes along into the next. *Start over* closes a story
 takes nothing away. The whole list: [`JOURNEYS.md`](JOURNEYS.md#what-a-save-holds).
 
 `own_things = true` under `[hub]` gives each story [its own](JOURNEYS.md#own-things-for-each-story). It is
-off by default. The test harness has played it in the game, but nobody has tried it with a save from late in the game.
+off by default. The test harness has played it in the game, also with a save from the middle of a normal game, but nobody has
+tried it with one from the end.
 
 ### A dialogue edit can be "(saved)" yet still show the old line in-game (text-block shadow)
 

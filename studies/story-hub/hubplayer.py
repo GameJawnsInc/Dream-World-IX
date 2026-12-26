@@ -118,6 +118,10 @@ class Saved:
             "level": int(p["level"]), "exp": int(p["exp"]), "hp": int(p["cur"]["hp"]), "mp": int(p["cur"]["mp"]),
             "most_hp": int(p["max"]["hp"]), "most_mp": int(p["max"]["mp"]), "gear": [int(e) for e in p["equip"]]}
             for p in common["players"]}
+        self.on = {int(p["info"]["slot_no"]): {int(a) for a in p.get("sa_extended", [])} for p in common["players"]}
+        self.learned = {int(p["info"]["slot_no"]): {int(a["id"]): int(a["cur"]) for a in p.get("pa_extended", [])}
+                        for p in common["players"]}
+        self.keys = {int(k["id"]) for k in common.get("rareItemsEx", []) if str(k.get("obtained")).lower() == "true"}
         self.knows = {a["slot_no"]: {n for _id, _token, n in a["mastered"]}
                       for a in save_items.read_abilities(save_items.load_extra_common(path)[0])}
 
@@ -146,6 +150,7 @@ def differences(a: Saved, b: Saved) -> list:
     for i in sorted({*a.bag, *b.bag}):
         if a.bag.get(i, 0) != b.bag.get(i, 0):
             out.append(f"{items.name_of(i) or f'item {i}'} {a.bag.get(i, 0)} -> {b.bag.get(i, 0)}")
+    out += [f"key item {k} {'is gone' if k in a.keys else 'is new'}" for k in sorted(a.keys ^ b.keys)]
     for who, was in a.people.items():
         now = b.people.get(who)
         if now is None:

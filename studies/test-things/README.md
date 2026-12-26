@@ -6,7 +6,10 @@ for the computer to play in the game. It is a test and no part of a story: the f
 The [test room](../own-things/README.md) tries the trade itself, with sixty random sets. This tries what a hub does with it: when
 it trades, how a story begins, and the door out of the hub. So play the test room first.
 
-**Status:** built, and the computer played it in the game on 2026-12-25. All that is listed under *What it checks* was right.
+**Status:** built, and the computer played it in the game on 2026-12-25. All that is listed under *What it checks* was right. On
+2026-12-26 it played it with a save from Alexandria Castle, the middle of the game: all 25 checks were right. At the door out the
+party had their own levels, gear, 800 items, 21 key items and 27,138 gil again, and knew all that they had learned. Of 40 support
+abilities 4 were off: 2 of Zidane's and 2 of Steiner's, who are the ones in the stories. Nobody else lost any.
 
 | Room | Field | What is in it |
 |---|---|---|
@@ -22,6 +25,8 @@ The computer does it: this puts the test room and the hall into the game, plays 
 ```bash
 py studies/story-hub/play_hub.py --deploy --only own
 ```
+
+With `--save 0/2` it begins with a copy of that save of yours in the place of a New Game.
 
 What it checks:
 

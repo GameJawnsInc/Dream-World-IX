@@ -7,7 +7,7 @@ goes home from a save point, and goes on with either story later.
 **Status:** built, and the computer played it in the game on 2026-12-25 ([how](#let-the-computer-play-it)). All of the
 [list below](#what-to-try-in-this-order) holds. It found one fault, the pair's old gear left in the bag, and after its repair
 everything was right. For point 7 the test loaded the game's own autosave. Still untested: a save at a moogle, any battle, the
-rooms that are not on its way, a save from late in the game, and how it all looks to a person.
+rooms that are not on its way, a save from the end of the game, and how it all looks to a person.
 
 | File | What it says |
 |---|---|
@@ -40,6 +40,7 @@ question each, because it can't judge how things look. The same as text is in `r
 | `--deploy` | puts all that it plays into the game first |
 | `--only hub`, `--only things`, `--only town` | plays only the hub, only the test room, or only the test town |
 | `--only own` | plays the [hall of two stories](../test-things/README.md), a hub whose stories have levels, gear, items and gil of their own. It is not among the rest: play it once the test room is right |
+| `--save 0/2` | with `--only own` or `--only things`: begins with a copy of a save of yours, here the third one in slot 0. `ff9mapkit save-edit <SavedData_ww.dat> --list` shows them. Your files are only read. The save has to be made in a room that is in the game now; the command says so if it is not |
 
 A part that goes wrong does not end the test: the next one starts again from the hub. It needs the kit's own engine with the
 [test harness](../../ff9mapkit/docs/TEST_HARNESS.md) in it.
@@ -119,5 +120,6 @@ save. The other rooms change nothing.
   ([the way home](../../ff9mapkit/docs/FORMAT.md#the-way-home-to--hub-to--end)). Where a story ends, the owner decides.
 - **A face of its own.** The room has no picture, no name in the menu (`[field] location`), no music and no save point yet.
 - **The two texts before the stories** are drafts for the owner.
-- **A save from late in the game** has not been tried with own things for each story.
+- **A save from the end of the game** has not been tried with own things for each story. One from the middle was right in the
+  [test room](../own-things/README.md) and in the [hall of two stories](../test-things/README.md), not yet in this hub.
 - Learned abilities and cards still belong to the whole save, not to a story.

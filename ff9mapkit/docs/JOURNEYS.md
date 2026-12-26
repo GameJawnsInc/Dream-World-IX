@@ -388,7 +388,8 @@ own_things = true
 ```
 
 In the Workspace, right-click the hub ▸ **Own things for each story…**. It is off unless you ask for it. The test harness has
-played it in the game with two short stories. **Nobody has tried it with a save from late in the game yet.**
+played it in the game with two short stories, also with a save from the middle of a normal game (Alexandria Castle, levels up
+to 24, 800 items). **Nobody has tried it with a save from the end of the game yet.**
 
 - **A story begins with what a New Game has:** 500 gil, a New Game's bag, and its people at level 1 in their first gear. Then its
   first room gives what its `[[on_entry]]` says, as in a New Game that starts there. For another bag or other gear, write

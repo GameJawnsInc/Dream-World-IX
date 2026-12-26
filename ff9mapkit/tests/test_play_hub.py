@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from ff9mapkit import abilities, build, campaign, journey
+from ff9mapkit import abilities, build, campaign, journey, save
 
 from ._playthrough import stand_in
 from .test_home_hub import cam, guide
@@ -84,7 +84,7 @@ BEGUN = [("enter", HUB, 0), ("talk", "Highgale Heights", "Begin"), ("watch",), (
          ("enter", HUB, 0), ("talk", "Black Lantern Village", "Begin"), ("enter", 31603, 1), ("enter", HUB, 0)]
 
 
-def played(game, tmp_path, parts="", faults=(), begun=(), monkeypatch=None, only="", hub=HUB):
+def played(game, tmp_path, parts="", faults=(), begun=(), monkeypatch=None, only="", hub=HUB, lent=None):
     """Play those parts (all of them if none is named) and return the report. ``begun`` = what has been played before."""
     root, mods = game
     (root / "x64" / "Memoria.log").write_text("started\n", encoding="utf-8")
@@ -101,7 +101,7 @@ def played(game, tmp_path, parts="", faults=(), begun=(), monkeypatch=None, only
         fake = HubGame(root, mods, rooms, hub, faults, begun=save.pop() if save else None)
         return Session(label=f"hub-{n}", game_path=root, run_dir=tmp_path / f"start-{n}", save_dir=tmp_path / "player",
                        verbose=False, pid_probe=lambda: [], launcher=lambda exe: fake.start(), boot_timeout=15.0)
-    play_hub.play(world, report, only, start)
+    play_hub.play(world, report, only, start, lent)
     return report
 
 
@@ -124,6 +124,76 @@ def test_a_hub_that_works(game, tmp_path, monkeypatch, parts, begun, checks):
     assert sum(len(p["rows"]) for p in report.parts) == checks, [r["what"] for p in report.parts for r in p["rows"]]
     pictures = [k["picture"] for p in report.parts for k in p["looks"]]
     assert all((report.folder / name).stat().st_size for name in pictures) and len(set(pictures)) == len(pictures)
+
+
+@pytest.fixture
+def late(game, tmp_path):
+    """The player's save folder with a save from late in the game, as slot 2/0: (the file, its place)."""
+    root, mods = game
+    fake = HubGame(root / "elsewhere", mods, {}, HUB)
+    life, main, block = fake.life, tmp_path / "SavedData_ww.dat", save.block_index(2, 0)
+    life.gil, life.places = 27138, [0, 1, 4, 7]
+    life.levels, life.on = {0: 22, 3: 17, 4: 17}, {0: {23, 25}, 3: {36}, 4: {43, 44}}
+    life.bag.update({229: 2, 16: 2, 256 + 5: 1, 256 + 9: 1})             # Moonstones, swords, two key items
+    life.knows = {(0, 101), (4, 143)}
+    fake.write_autosave(HUB)
+    shutil.copyfile(fake.autosave, save.extra_file_path(main, block))
+    data = save.FF9Save(bytes(save.BASE_SAVE_BLOCK_OFFSET + (block + 2) * save.SAVE_BLOCK_SIZE))
+    data._encrypt_block(block, made_in(1865))
+    data.write(main)
+    return main, block
+
+
+def made_in(room: int, mode: int = 1) -> bytes:
+    """The game's own half of a save, as far as the test reads it."""
+    return (b"SAVE" + bytes(5) + room.to_bytes(2, "little") + bytes([mode])).ljust(save.SAVE_BLOCK_SIZE, b"\0")
+
+
+@pytest.mark.parametrize("only, parts, checks", [("own", "O1 O2 O3 O4 O5 O6 O7", 25), ("things", "A B", 14)])
+def test_with_a_save_of_the_players(game, tmp_path, monkeypatch, late, only, parts, checks):
+    """The copy is what Continue loads, all of it comes back, and the player's files stay as they are."""
+    before = {p.name: p.read_bytes() for p in tmp_path.glob("SavedData*")}
+    report = played(game, tmp_path, parts, monkeypatch=monkeypatch, only=only, lent=late)
+    assert came(report) == {no: "RIGHT" for no in parts.split()} and report.right, report.text()
+    rows = [r for p in report.parts for r in p["rows"]]
+    assert len(rows) == checks, [r["what"] for r in rows]
+    assert any("27138 gil" in r["what"] and "2 key items, levels up to 22" in r["what"] for r in rows)
+    assert {p.name: p.read_bytes() for p in tmp_path.glob("SavedData*")} == before
+
+
+@pytest.mark.parametrize("faults, wrong", [
+    ("dull", {"Everybody still knows what they had learned", "Whoever is in no story has the same support abilities on"}),
+    ("keyless", {"At the door out of the hub the player has their own things again"})])
+def test_a_fault_with_a_save_of_the_players_is_found(game, tmp_path, monkeypatch, late, faults, wrong):
+    report = played(game, tmp_path, "O1 O2 O3 O5", faults.split(), monkeypatch=monkeypatch, only="own", lent=late)
+    assert wrong <= found(report) and not report.right, report.text()
+
+
+def test_the_cursor_of_the_title_may_start_elsewhere(game, tmp_path, monkeypatch, late):
+    """The first run in the game with a save: the menu was there before the save was found, and the button opened Load Game."""
+    monkeypatch.setattr(play_hub, "CURSOR_S", 0.05)
+    report = played(game, tmp_path, "A", ["slow title"], monkeypatch=monkeypatch, only="things", lent=late)
+    assert came(report) == {"A": "RIGHT"}, report.text()
+    report = played(game, tmp_path / "stuck", "A", ["stuck"], monkeypatch=monkeypatch, only="things", lent=late)
+    assert came(report) == {"A": "WRONG"} and "would not go to Continue" in report.text()
+
+
+def test_a_save_from_a_room_that_is_gone(game, tmp_path, late):
+    """The second run: the save was made in a room of a mod that is no longer there, and the game stayed black."""
+    root, (main, block) = game[0], late
+    assert play_hub.no_way_back(root, main, block) == ""
+    data = save.FF9Save.load(main)
+    for told, why in ((made_in(4005), "room 4005, which is not in the game"), (made_in(1865, 3), "not made in a room"),
+                      (bytes(save.SAVE_BLOCK_SIZE), "There is no save in that place"), (made_in(HUB), "")):
+        data._encrypt_block(block, told)
+        data.write(main)
+        got = play_hub.no_way_back(root, main, block)
+        assert why in got and bool(why) == bool(got), got
+
+
+def test_an_empty_place_is_no_save(tmp_path, late):
+    with pytest.raises(hubplayer.HarnessError, match="There is no save in that place"):
+        play_hub.lend(late[0], save.block_index(0, 3), tmp_path / "sandbox")
 
 
 def test_all_the_parts_are_played_and_none_twice(monkeypatch):
@@ -315,7 +385,8 @@ def command(game, monkeypatch, tmp_path):
     monkeypatch.setattr(play_hub, "RUNS", tmp_path / "runs")
     monkeypatch.setattr(play_hub, "find_game_path", lambda path=None: Path(path or root))
     monkeypatch.setattr(play_hub, "webbrowser", type("B", (), {"open": staticmethod(did["opened"].append)}))
-    monkeypatch.setattr(play_hub, "play", lambda world, report, only, start: did["played"].append(only))
+    monkeypatch.setattr(play_hub, "play", lambda world, report, only, start, lent: did["played"].append((only, lent) if lent
+                        else only))
     monkeypatch.setattr(play_hub.subprocess, "run", lambda cmd, **kw: did["deployed"].append([Path(cmd[1]).name, *cmd[2:]])
                         or type("Done", (), {"returncode": did.get("code", 0)}))
     did["root"] = root
@@ -337,6 +408,16 @@ def test_the_command_plays_what_is_there_and_deploys_only_when_asked(command, ca
     play_hub.main(["--deploy", "--only", "own"])                     # its door leads into the test room
     room, hall = command["deployed"]
     assert room == ["own_things.py"] and hall == ["deploy_journey.py", str(play_hub.HALL / "journeys.toml"), "--apply"]
+
+
+def test_the_command_takes_a_save(command, late, monkeypatch, capsys):
+    monkeypatch.setattr(play_hub.saves, "default_save_dir", lambda: str(late[0].parent))
+    play_hub.main(["--only", "own", "--save", "2/0"])
+    assert command["played"] == [("own", late)] and command["deployed"] == []
+    for wrong in (["--save", "2/0"], ["--only", "hub", "--save", "2/0"], ["--only", "own", "--save", "2/15"]):
+        with pytest.raises(SystemExit):
+            play_hub.main(wrong)
+    assert "--save goes with --only own" in capsys.readouterr().err
 
 
 def test_the_command_stops_where_nothing_could_come_of_it(command, monkeypatch, capsys):

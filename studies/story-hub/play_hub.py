@@ -10,6 +10,12 @@ waits for the end of a story, and the original game's row in the menu. ``--only 
 whose stories have levels, gear, items and gil of their own. It is not among the rest, for it only makes sense once the test room
 is right. ``--only hub``, ``--only things`` and ``--only town`` play one of the others.
 
+    py studies/story-hub/play_hub.py --only own --save 2/0
+
+plays the hall (or, with ``--only things``, the test room) with a COPY of one of the player's saves in the place of a New Game:
+here the first one in slot 2, as ``ff9mapkit save-edit <SavedData_ww.dat> --list`` counts them. The later in the game it is, the more it tests.
+The room it was made in has to be in the game still.
+
 What it checks comes from the projects' own files: the stories out of ../journeys.toml, what is said in a scene, the doors and
 save points out of the rooms, what the party sets out with out of Highgale's first room. Party, levels, things and gil it
 reads in the save that the game writes on entering a room. While the harness runs, the game keeps its saves in a folder of the
@@ -36,14 +42,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from hubplayer import (ARRIVE_TOL, FILM_S, REPO, SCENE_S, HarnessError, Player, Report, Room, Saved,  # noqa: E402
                        Stop, bare, carries, differences, flat)
-from ff9mapkit import items, journey, things as kept_things                                       # noqa: E402
+from ff9mapkit import items, journey, save as saves, things as kept_things                         # noqa: E402
 from ff9mapkit.config import ConfigError, find_game_path                                           # noqa: E402
 from ff9mapkit.content import party as people, pathfind                                            # noqa: E402
 from ff9mapkit.home import ORIGINAL_ROOM                                                           # noqa: E402
 from harness import Session, ff9_pids                                                              # noqa: E402
 from harness.artifacts import read_memoria_ini                                                     # noqa: E402
 from harness.benchguard import bench_blockers, refuse_message                                      # noqa: E402
-from harness.session import RUNS, scan_registrations                                               # noqa: E402
+from harness.session import RUNS, scan_registrations, stock_field_ids                              # noqa: E402
 
 STUDIES = REPO / "studies"
 JOURNEYS = STUDIES / "journeys.toml"
@@ -59,6 +65,8 @@ DEPLOYS = {"hub": [REPO / "tools" / "deploy_journey.py", JOURNEYS, "--newgame", 
            "own": [REPO / "tools" / "deploy_journey.py", HALL / "journeys.toml", "--apply"]}
 
 TITLE_S = 12.0                                   # the title shows while the game is still loading
+CURSOR_S, CONTINUE = 0.5, "Continue Button"      # how long the title's cursor takes for a row, and the engine's name for the first
+ROOM_AT, MODE_AT, IN_A_ROOM = 9, 11, 1           # in a save: the number of the room, and whether it was made in one
 MOOGLE, STILTZKIN = 220, 212                     # the models of the hub's room
 MET_CORVIN, STONE = 10557, 8803                  # story flags: a Highgale scene has played; the Village has its stone back
 BY_THE_SHRINE = (-600, 0)                        # in the village square: from here the whole lantern cage is in the picture
@@ -143,8 +151,49 @@ class HubTest(Player):
         """For the first part after a start of the game: out of wherever a New Game leads, by a warp."""
         st = self.g.wait_for(lambda s: s.ui_state in ("Title", "FieldHUD"), timeout=180.0, what="the title screen")
         if st.ui_state == "Title":
-            self.g.newgame()
+            self.load_the_lent() if "lent" in self.kept else self.g.newgame()
         self.warp(room, 0)
+
+    def choose_continue(self) -> None:
+        """The title's own *Continue*. The cursor does not always start there: the game looks for the save while the title comes
+        up, and if the menu is there first, the cursor is on another row. So a press of the button waits until it is right."""
+        self.g.wait_for(lambda s: s.ui_state == "Title", timeout=120.0, what="the title screen")
+        self.g._sleep_alive(TITLE_S)
+        for _ in range(6):
+            on = self.g.state.raw.get("menu", {}).get("button")
+            if on == CONTINUE:
+                break
+            self.g._log(f"  the title's cursor is on {on}, not on {CONTINUE}")
+            self.g.press("up")
+            self.g._sleep_alive(CURSOR_S)
+        else:
+            raise HarnessError("The cursor of the title screen would not go to Continue, so nothing was loaded.")
+        self.g.press("confirm")
+        self.g.wait_for(lambda s: s.ui_state == "FieldHUD" and s.field_id > 0, timeout=90.0, what="Continue to load the save")
+        self.g._booted_once = True
+
+    def load_the_lent(self) -> None:
+        """*Continue* has the copy of the player's save (:func:`lend`). It leads wherever that was made."""
+        self.choose_continue()
+        self.g.watch_cutscene(timeout=SCENE_S)
+
+    def is_the_lent(self, s: Saved) -> None:
+        was = self.kept["lent"]
+        self.as_before(was, s, f"The player has what your save has: {was.gil} gil, {sum(was.bag.values())} items, "
+                               f"{len(was.keys)} key items, levels up to {max(p['level'] for p in was.people.values())}")
+
+    def still_theirs(self, was: Saved, s: Saved, cast=None) -> None:
+        """What a New Game has nothing of. Support abilities that go off at a lower level stay off, and no more than that may
+        happen: whoever is not in the ``cast`` of a story must not lose one."""
+        if "lent" not in self.kept:
+            return
+        lost = {who: on - s.on.get(who, set()) for who, on in was.on.items() if on - s.on.get(who, set())}
+        seen = (f"support abilities on: {sum(map(len, was.on.values()))} before, {sum(map(len, s.on.values()))} now"
+                + "".join(f"; {name(who)} lost {len(off)} of {len(was.on[who])}" for who, off in lost.items()))
+        self.ok(was.learned == s.learned, "Everybody still knows what they had learned", seen)
+        self.ok(was.party == s.party, "The party is the one from before", ", ".join(map(name, s.party)))
+        if cast is not None:
+            self.ok(not set(lost) - set(cast), "Whoever is in no story has the same support abilities on", seen)
 
     def be_in(self, story, room: Room, entrance: int) -> None:
         """The same for a part that starts in a story. A story knows only a player who came from the hub, so the way back
@@ -380,12 +429,8 @@ class HubTest(Player):
     # ------------------------------------------------------------ the hub, second start of the game
     def load(self, room: Room) -> tuple:
         """The title's own *Continue*. Returns what was said on arrival, and the save as the game had it in memory."""
-        self.g.wait_for(lambda s: s.ui_state == "Title", timeout=120.0, what="the title screen")
-        self.g._sleep_alive(TITLE_S)
         before = self.stamp()
-        self.g.press("confirm")
-        self.g.wait_for(lambda s: s.ui_state == "FieldHUD" and s.field_id > 0, timeout=90.0, what="Continue to load the save")
-        self.g._booted_once = True
+        self.choose_continue()
         return self.arrive(room, scene_s=SCENE_S), self.saved(before)
 
     def after_a_new_start(self) -> None:
@@ -454,11 +499,15 @@ class HubTest(Player):
         w = self.w
         self.new_game_into(w.things)
         own = Saved(self.autosave)
+        if "lent" in self.kept:
+            self.is_the_lent(own)
         self.trip(0, "Into the story")
         self.main_menu("Freya and Steiner at level 22, and 2,500 gil?")
         self.trip(1, "Home again")
         self.trip(2, "Sixty trips")
-        self.as_before(own, self.over_the_strip(), "After all of them the save holds what it held before")
+        s = self.over_the_strip()
+        self.as_before(own, s, "After all of them the save holds what it held before")
+        self.still_theirs(own, s)
         self.trip(0, "Into the story once more")
         s = self.over_the_strip()
         levels = [s.people[who]["level"] for who in w.levels]
@@ -471,7 +520,9 @@ class HubTest(Player):
         self.load(self.w.things)
         self.trip(1, "Home again")
         own = self.kept["left in the story"]
-        self.as_before(own, self.over_the_strip(), "The save holds what it held before the test room")
+        s = self.over_the_strip()
+        self.as_before(own, s, "The save holds what it held before the test room")
+        self.still_theirs(own, s)
 
 
     # ------------------------------------------------------------ the test town of ../test-town
@@ -611,9 +662,12 @@ class HubTest(Player):
         return Saved(self.autosave) if self.autosave.is_file() else None
 
     def begins_anew(self, s: Saved, story, was: "Saved | None") -> None:
-        """A story begins with the things of a New Game, and nobody else is touched. ``was`` = the save before it, if there is one."""
-        other = [] if s.gil == kept_things.GIL else [f"{s.gil} gil"]
-        if s.bag != kept_things.BAG:
+        """A story begins with the things of a New Game, and nobody else is touched. ``was`` = the save before it, if there is one.
+        The Moonstones in the bag are the save's and not a story's."""
+        other, stones = [] if s.gil == kept_things.GIL else [f"{s.gil} gil"], was.bag.get(kept_things.MOONSTONE, 0) if was else 0
+        if s.keys:
+            other.append(f"{len(s.keys)} key items")
+        if s.bag != {**kept_things.BAG, **({kept_things.MOONSTONE: stones} if stones else {})}:
             other.append(f"the bag holds {carries(s.bag)}")
         for who in story.card.party:
             p = s.people[who]
@@ -627,15 +681,25 @@ class HubTest(Player):
         other = [name(who) for who, p in was.people.items() if who not in story.card.party and p != s.people.get(who)]
         self.ok(not other, "Whoever is not in it is as before", ", ".join(other))
 
+    def in_the_stories(self) -> set:
+        return {*self.w.north.card.party, *self.w.south.card.party}
+
     def the_hall(self) -> None:
-        w = self.w
+        w, lent = self.w, "lent" in self.kept
+        if lent:                                                     # they have things of their own: the hall gives none
+            self.g.wait_for(lambda s: s.ui_state in ("Title", "FieldHUD"), timeout=180.0, what="the title screen")
+            self.load_the_lent()
+            self.g.flag(w.hall.raw["on_entry"][0]["flag"], True)
         self.new_game_into(w.hall)
         said, rows = self.stories(w.hall)
         self.ok(rows == [self.called(w.north), self.called(w.south), flat(w.hall_words["stay"])], "The keeper offers both stories", rows)
         self.pick(flat(w.hall_words["stay"]))
         self.g.wait_control(timeout=20.0)
         own = self.leave_by(w.hall, w.things)
-        self.has(own, w.hall, "The player has what the hall gives, to tell their own things by")
+        if lent:
+            self.is_the_lent(own)
+        else:
+            self.has(own, w.hall, "The player has what the hall gives, to tell their own things by")
         self.kept["own"] = own
 
     def the_north_begins(self) -> None:
@@ -645,7 +709,8 @@ class HubTest(Player):
         north = self.kept["north"] = self.leave_by(w.up, w.hall)
         self.party_is(north, w.north, "The party is Zidane and Steiner")
         self.has(north, w.up, "Then its first room gives what it has for them")
-        self.main_menu("Zidane at level 15, and 900 gil? At home the player has with them what they had in the story.")
+        self.main_menu("900 gil? Zidane is at level 15 if he is in the party: at home the player has with them what they had in "
+                       "the story.")
 
     def the_south_begins(self) -> None:
         w = self.w
@@ -660,8 +725,11 @@ class HubTest(Player):
 
     def out_of_the_hall(self) -> None:
         w = self.w
-        self.as_before(self.kept["own"], self.leave_by(w.hall, w.things),
-                       "At the door out of the hub the player has their own things again")
+        s = self.leave_by(w.hall, w.things)
+        self.as_before(self.kept["own"], s, "At the door out of the hub the player has their own things again")
+        self.still_theirs(self.kept["own"], s, self.in_the_stories())
+        if "lent" in self.kept:
+            self.main_menu("Is this the party of your save, with its own levels, HP and gil?")
         self.as_before(self.kept["south"], self.into(w.south, "continue"), "The south has the things that were left there")
         self.kept["left in the south"] = True
 
@@ -672,7 +740,9 @@ class HubTest(Player):
         self.leave_by(w.down, w.hall)
         self.as_before(self.kept["north"], self.into(w.north, "continue"), "The north still has the things that were left there")
         self.leave_by(w.up, w.hall)
-        self.as_before(self.kept["own"], self.leave_by(w.hall, w.things), "And the player gets their own at the door out")
+        s = self.leave_by(w.hall, w.things)
+        self.as_before(self.kept["own"], s, "And the player gets their own at the door out")
+        self.still_theirs(self.kept["own"], s, self.in_the_stories())
 
     def the_north_starts_over(self) -> None:
         w = self.w
@@ -726,8 +796,9 @@ def starts_of(only: str) -> list:
     return of[only] if only else [HUB[0], HUB[1] + OWN_THINGS[0], OWN_THINGS[1], *THE_TOWN]
 
 
-def play(world: World, report: Report, only: str, open_game) -> bool:
-    """Play all of it. ``open_game(n)`` = the harness's Session for the ``n``-th start of the game."""
+def play(world: World, report: Report, only: str, open_game, lent=None) -> bool:
+    """Play all of it. ``open_game(n)`` = the harness's Session for the ``n``-th start of the game. ``lent`` = the player's save
+    to begin with, as :func:`lend` wants it."""
     kept: dict = {}
     starts, no_game = [list(parts) for parts in starts_of(only)], ""
     try:
@@ -737,9 +808,14 @@ def play(world: World, report: Report, only: str, open_game) -> bool:
             else:
                 why, opened = "", False
                 try:
-                    with open_game(n) as g:
+                    session = open_game(n)
+                    if n == 1 and lent:                              # the title looks for a save as soon as it is there
+                        sandbox = session.channel.dir / "save"
+                        put_away(sandbox, report.folder / "saves-of-an-earlier-run")
+                        kept["lent"] = Saved(shutil.copyfile(lend(*lent, sandbox), report.folder / "your-save.dat"))
+                    with session as g:
                         opened, report.g, test = True, g, HubTest(g, report, world, kept)
-                        if n == 1:
+                        if n == 1 and not lent:
                             put_away(test.autosave.parent, report.folder / "saves-of-an-earlier-run")
                         while todo:
                             no, title, part, needs = todo.pop(0)
@@ -766,6 +842,44 @@ def put_away(sandbox: Path, to: Path) -> None:
     for old in sorted(sandbox.glob("SavedData_ww*.dat")):
         to.mkdir(parents=True, exist_ok=True)
         shutil.move(str(old), str(to / old.name))
+
+
+def lend(main: Path, block: int, sandbox: Path) -> Path:
+    """Copy one of the player's saves into the harness's own save folder, as the autosave there: that is what the title's
+    *Continue* loads. The player's files are only read. Returns Memoria's half of the copy."""
+    data = saves.FF9Save.load(main)
+    extra = Path(saves.extra_file_path(main, block))
+    if not data.is_save_block(data._decrypt_block(block)) or not extra.is_file():
+        raise HarnessError(f"There is no save in that place of {main}, or Memoria's own file for it is missing ({extra.name}).")
+    (at, end), (to, to_end) = data._block_span(block), data._block_span(0)
+    data.data[to:to_end] = data.data[at:end]
+    sandbox.mkdir(parents=True, exist_ok=True)
+    data.write(sandbox / "SavedData_ww.dat")
+    return Path(shutil.copyfile(extra, saves.extra_file_path(sandbox / "SavedData_ww.dat", 0)))
+
+
+def no_way_back(game: Path, main: Path, block: int) -> str:
+    """Why *Continue* could not lead back to where that save was made, or "". A room that is no longer in the game is a black
+    screen for good, and that says nothing about the hub."""
+    data = saves.FF9Save.load(main)
+    told = data._decrypt_block(block)
+    if not data.is_save_block(told):
+        return f"There is no save in that place of {main}."
+    if told[MODE_AT] != IN_A_ROOM:
+        return "That save was not made in a room (on the world map, perhaps). Take one from a save point in a room."
+    room = int.from_bytes(told[ROOM_AT:ROOM_AT + 2], "little", signed=True)
+    if room in stock_field_ids() or any(room == fid for _patch, rows in scan_registrations(game) for fid, _name in rows):
+        return ""
+    return (f"That save was made in room {room}, which is not in the game now. Continue would end on a black screen. Take "
+            f"another save.")
+
+
+def which_save(text: str) -> int:
+    """``2/0`` -> its place in the save file."""
+    m = re.fullmatch(r"(\d)/(\d\d?)", text)
+    if not m or int(m[2]) >= saves.SAVE_COUNT:
+        raise argparse.ArgumentTypeError("a slot from 0 to 9 and a save from 0 to 14, such as 2/0")
+    return saves.block_index(int(m[1]), int(m[2]))
 
 
 # ---------------------------------------------------------------- the command
@@ -811,8 +925,12 @@ def main(argv=None) -> int:
     ap.add_argument("--only", choices=tuple(CALLED), default="",
                     help="play only the hub, only the test room of ../own-things, only the test town of ../test-town, or the hall "
                     "of ../test-things, which is not among the rest")
+    ap.add_argument("--save", type=which_save, metavar="SLOT/SAVE", help="with --only own or --only things: begin with a copy of "
+                    "this save of yours in the place of a New Game. `ff9mapkit save-edit <SavedData_ww.dat> --list` shows them")
     ap.add_argument("--game", default=None, help="the game's folder (found by itself)")
     args = ap.parse_args(argv)
+    if args.save is not None and args.only not in ("own", "things"):
+        ap.error("--save goes with --only own or --only things")
     for stream in (sys.stdout, sys.stderr):                          # a sign that the console lacks is no reason to stop
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="backslashreplace")
@@ -840,11 +958,21 @@ def main(argv=None) -> int:
     if why := in_the_way(game, world, args.only):
         print("The test can't start:\n- " + "\n- ".join(why), file=sys.stderr)
         return 2
+    lent = None
+    if args.save is not None:
+        lent = (Path(saves.default_save_dir() or "") / "SavedData_ww.dat", args.save)
+        if not lent[0].is_file():
+            print("The game's own save folder was not found.", file=sys.stderr)
+            return 2
+        if why := no_way_back(game, *lent):
+            print(why, file=sys.stderr)
+            return 2
     now = datetime.datetime.now()
     report = Report(RUNS / f"{now:%Y%m%d-%H%M%S}-hub", f"The hub, played in the game on {now:%Y-%m-%d at %H:%M}",
                     what_is_played(world, args.only))
     print(f"The game starts now, {len(starts_of(args.only))} times in all. Please leave it alone until this says it is done.")
-    play(world, report, args.only, lambda n: Session(label=f"hub-{n}", game_path=game, run_dir=report.folder / f"start-{n}"))
+    play(world, report, args.only, lambda n: Session(label=f"hub-{n}", game_path=game, run_dir=report.folder / f"start-{n}"),
+         lent)
     page = report.write()
     print(f"\n{'-' * 80}\n{report.text()}\n\nDone. The report with the pictures: {page}")
     webbrowser.open(page.as_uri())

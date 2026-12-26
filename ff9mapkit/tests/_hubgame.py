@@ -24,6 +24,7 @@ from harness.fakegame import FakeGame
 from ._playthrough import NOTHING, Built, _does, _experience, _function
 
 FREYA, STEINER, ZIDANE = 4, 3, 0
+KEY_ITEMS = 256                                      # how the scripts number them: from here on
 OWN_THINGS, IN_THE_STORY = 31070, "Global.Bit[13300]"
 HALL, NORTH, SOUTH = 31090, 31091, 31092             # studies/test-things
 TOWN, TOWN_INN = 31080, 31081                        # studies/test-town. The tale is the save's story 11 (ff9mapkit/home.py)
@@ -48,7 +49,7 @@ class Gone(Exception):
 
 class Life(Built):
     """One save and the scripts that run on it. A window with rows stops the script (:class:`Ask`), and so does a warp."""
-    KEPT = ("map", "places", "bag", "gil", "levels", "exp", "hp", "mp", "gear", "knows", "lists", "free", "_mask", "_picked",
+    KEPT = ("map", "places", "bag", "gil", "levels", "exp", "hp", "mp", "gear", "knows", "on", "lists", "free", "_mask", "_picked",
             "_first_tick")
 
     def __init__(self, *dists):
@@ -60,7 +61,7 @@ class Life(Built):
     def new_game(self) -> None:
         self.save[:] = bytes(len(self.save))
         self.places, self.levels, self.lists, self.knows = [ZIDANE, None, None, None], {}, {}, set()
-        self.exp, self.hp, self.mp = {}, {}, {}
+        self.exp, self.hp, self.mp, self.on = {}, {}, {}, {}
         self.bag, self.gil = dict(things.BAG), things.GIL
         self.gear = {who: list(worn) for who, worn in things.GEAR_OF.items()}
 
@@ -140,6 +141,8 @@ class HubGame(FakeGame):
         self.facing_mode, self.clearance = "published", 80.0
         self.going, self.leaving, self.dists = None, None, [Path(d) for d in dists]
         self.floors: dict = {}
+        if self.ui_state == "Title":                 # "slow title": the menu was there before the save was found
+            self.title_row = 2 if self.faults & {"slow title", "stuck"} else 0
         if "untraded" in self.faults:                # the trade of the hall and of the hub does nothing
             for home in (HALL, hub):
                 self.life.shared[home] = dict.fromkeys(self.life.shared[home], b"\x04")
@@ -164,11 +167,13 @@ class HubGame(FakeGame):
                            "max": {"hp": str(hp), "mp": str(mp)},
                            "info": {"slot_no": str(who), "menu_type": str(who)},
                            "equip": [str(i) for i in life.gear.get(who, [NOTHING] * 5)],
+                           "sa_extended": [str(a) for a in sorted(life.on.get(who, ()))],
                            "pa_extended": [{"id": str(a), "cur": "255"} for w, a in sorted(life.knows) if w == who]})
-        bag = [{"id": str(i), "count": str(n)} for i, n in life.bag.items()]
+        bag = [{"id": str(i), "count": str(n)} for i, n in life.bag.items() if i < KEY_ITEMS]
+        keys = [{"id": str(i - KEY_ITEMS), "obtained": "True", "used": "False"} for i, n in life.bag.items() if i >= KEY_ITEMS and n]
         tree = {"20000_Event": {"gEventGlobal": base64.b64encode(bytes(life.save)).decode()},
                 save_items.COMMON: {"players": people, "slot": [str(255 if w is None else w) for w in life.places],
-                                    "gil": str(life.gil), "items": bag},
+                                    "gil": str(life.gil), "items": bag, "rareItemsEx": keys},
                 "stand-in": {"field": str(field), "levels": {str(w): str(n) for w, n in life.levels.items()},
                              "lists": {str(k): _packed(v) for k, v in life.lists.items()}}}
         self.autosave.parent.mkdir(parents=True, exist_ok=True)
@@ -182,6 +187,8 @@ class HubGame(FakeGame):
             life.save[1776:1840] = bytes(64)           # home's record, the stories', and which one it is
         life.places = [None if int(w) == 255 else int(w) for w in common["slot"]]
         life.gil, life.bag = int(common["gil"]), {int(i["id"]): int(i["count"]) for i in common["items"]}
+        life.bag.update({KEY_ITEMS + int(k["id"]): 1 for k in common["rareItemsEx"]})
+        life.on = {int(p["info"]["slot_no"]): {int(a) for a in p["sa_extended"]} for p in common["players"]}
         life.levels = {int(w): int(n) for w, n in own["levels"].items()}
         life.gear = {int(p["info"]["slot_no"]): [int(i) for i in p["equip"]] for p in common["players"]}
         life.exp, life.hp, life.mp = ({int(p["info"]["slot_no"]): int(get(p)) for p in common["players"]} for get in (
@@ -201,6 +208,10 @@ class HubGame(FakeGame):
             life["Global.Int16[2]"] = 0
         if field == NORTH and "robs" in self.faults:                      # before the save is written: the trade itself is wrong
             life.gil, life.levels[FREYA] = life.gil + 1, 9
+        if field == NORTH and "dull" in self.faults:
+            life.on[FREYA], life.knows = set(), set(sorted(life.knows)[1:])
+        if field == OWN_THINGS and "keyless" in self.faults and things.OWNER in life.lists:
+            life.bag = {i: n for i, n in life.bag.items() if i < KEY_ITEMS}
         if field == HALL and "homesick" in self.faults and life.gil == 900:
             life.gil = 4321
         self.write_autosave(field)
@@ -326,7 +337,24 @@ class HubGame(FakeGame):
             entrance = int(args[1]) if len(args) > 1 else -1
             self.visit(int(args[0]), None if entrance < 0 else entrance)
 
+    @property
+    def title_row(self) -> int:
+        return self._title_row
+
+    @title_row.setter
+    def title_row(self, row: int) -> None:
+        """The title's cursor, as the engine publishes it."""
+        self._title_row = max(row, 0)
+        on = ("Continue Button", "New Game Button", "Load Game Button")[self._title_row]
+        self.menu = {**self.menu, "selected": on, "group": "Title.Menu", "button": on}
+
     def _menu_step(self, button: str) -> None:
+        if self.ui_state == "Title" and button == "up" and "stuck" not in self.faults:
+            self.title_row -= 1
+            return
+        if self.ui_state == "Title" and button == "confirm" and self.title_row:
+            self.ui_state = "Serialize"                          # another row: the list of saves
+            return
         idle = self.ui_state == "FieldHUD" and self.control and not self._beats and self._exit is None
         if self.ui_state == "Title" and button == "confirm" and self.autosave.is_file():
             self.load()

@@ -8,14 +8,19 @@ player's own things back later.
 
 **A hub can do this too now**, with `own_things = true` ([the guide](../../ff9mapkit/docs/JOURNEYS.md#own-things-for-each-story)).
 It is off unless a hub asks for it. This room and [the hall of two stories](../test-things/README.md) were both right in the game
-on 2026-12-25, with what a New Game has. Room and hub run the same script for the trade, [`things.py`](../../ff9mapkit/ff9mapkit/things.py), so the room
+on 2026-12-25 with what a New Game has, and on 2026-12-26 with a save from the middle of the game. Room and hub run the same script for the trade, [`things.py`](../../ff9mapkit/ff9mapkit/things.py), so the room
 tests what the hub does.
 
 **Status:** built, played on random saves without the game (`check.py`), and played in the game by the computer on 2026-12-25:
 nothing was wrong on any arrival, the sixty trips took 4 seconds, all five mistakes made on purpose were found, and after a new
 start of the game *Go home* gave everything back. One trade took 0.2 to 0.5 seconds from the pick to its window, and the
-picture stood still for less than half a second of it. That was with what a New Game has. A save from late in the game is still
-untested.
+picture stood still for less than half a second of it. That was with what a New Game has.
+
+**With a save of the owner's** (2026-12-26): Alexandria Castle, the middle of the game, levels 16 to 24 and three guests at
+level 1, 27,138 gil, 800 items of 116 kinds, 21 key items, 40 support abilities on. All 14 checks were right, and after a new
+start of the game too. The first trade took 1 second, the next ones 0.3, the sixty trips 7. Everybody still knew what they had
+learned. **12 of the 40 support abilities were off afterwards**, for this room gives everybody random levels, low ones too. That is
+the cost that no script can undo; the player can switch them on again in the menu. A save from the end of the game is untested.
 
 | File | What it is |
 |---|---|
@@ -26,11 +31,15 @@ untested.
 ## Play it
 
 The computer can do it: this puts the room into the game, starts the game twice and writes a report
-([more about it](../story-hub/README.md#let-the-computer-play-it)). It only has what a New Game has, so playing it by hand with
-a late save still tests more.
+([more about it](../story-hub/README.md#let-the-computer-play-it)). With `--save` it begins with a copy of a save of
+yours; without, it only has what a New Game has.
 
 ```bash
 py studies/story-hub/play_hub.py --deploy --only things
+```
+
+```bash
+py studies/story-hub/play_hub.py --only things --save 0/2
 ```
 
 By hand:
