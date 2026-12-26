@@ -8,10 +8,8 @@
 
 [hub]
 room = "story-hub/story_hub.field.toml"
-
-[[flag]]                                  # Highgale's first room has emptied the bag that a New Game comes with. A flag
-name = "new_game_bag_emptied"             # named here belongs to no story, so "Start over" leaves it set
-index = 12000
+# Every story keeps its own levels, gear, items and gil. It begins with those of a New Game.
+own_things = true
 
 [[journey]]
 id = "highgale"

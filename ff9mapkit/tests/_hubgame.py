@@ -140,8 +140,9 @@ class HubGame(FakeGame):
         self.facing_mode, self.clearance = "published", 80.0
         self.going, self.leaving, self.dists = None, None, [Path(d) for d in dists]
         self.floors: dict = {}
-        if "untraded" in self.faults:                # the trade of the hall does nothing
-            self.life.shared[HALL] = dict.fromkeys(self.life.shared[HALL], b"\x04")
+        if "untraded" in self.faults:                # the trade of the hall and of the hub does nothing
+            for home in (HALL, hub):
+                self.life.shared[home] = dict.fromkeys(self.life.shared[home], b"\x04")
         if begun:                                    # a save that has been played already (:func:`lived`)
             self.life.go_back({**self.life.remember(), **begun})
             self.visit(hub)

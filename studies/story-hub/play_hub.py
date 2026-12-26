@@ -295,10 +295,11 @@ class HubTest(Player):
         w = self.w
         said, _rows = self.open_story(w.village)
         self.ok(bare(w.village.blurb) in bare(said), "The story's own text stands above Begin", said)
-        before = self.stamp()
+        was, before = self.last_save(), self.stamp()
         self.pick(w.words["begin"])
         self.text_of_the_village(self.arrive(w.square))
         s, rec = self.saved(before), w.aerie.record
+        self.begins_anew(s, w.village, was)
         self.party_is(s, w.village, "At home the party was Zidane again")
         self.ok(s.flag(rec.under_way) and s.word(rec.room) == w.cloister.id,
                 "The save remembers Highgale's place, the Cloister", s.place(w.aerie))
@@ -329,9 +330,7 @@ class HubTest(Player):
         s, was = self.saved(before), self.kept.get("set out")
         self.party_is(s, w.aerie, "The party is Freya and Steiner")
         if was:
-            other = [f"{name(who)} {k} {was.people[who][k]} -> {s.people[who][k]}" for who in w.levels
-                     for k in ("level", "exp", "gear") if was.people[who][k] != s.people[who][k]]
-            self.ok(not other, "They have the levels and the gear they had", "; ".join(other))
+            self.as_before(was, s, "They have the levels, gear, items and gil they had")
 
     def village_starts_over(self) -> None:
         w = self.w
@@ -342,8 +341,10 @@ class HubTest(Player):
         said, rows = self.rows()
         self.ok(bare(w.words["again"]) in bare(said) and rows == [w.words["yes"], w.words["no"]], "It asks first",
                 [said, *rows])
+        was, before = self.last_save(), self.stamp()
         self.pick(w.words["yes"])
         self.text_of_the_village(self.arrive(w.square))
+        self.begins_anew(self.saved(before), w.village, was)
         self.ok(not self.lit(STONE), "What happened in the village is forgotten", f"story flag {STONE}")
         self.ok(self.lit(MET_CORVIN), "What happened in Highgale is not", f"story flag {MET_CORVIN}")
 
@@ -398,6 +399,21 @@ class HubTest(Player):
         self.ok(rows[:2] == [self.called(w.aerie), self.called(w.village)], "Stiltzkin still knows both stories", rows)
         self.pick(self.called(w.aerie))
         self.on_to_the_cloister()
+
+    def highgale_starts_over(self) -> None:
+        """The pair sets out as it did the first time: with a New Game's things, and what the first room makes of them."""
+        w = self.w
+        self.open_story(w.aerie)
+        self.pick(w.words["start_over"])
+        said, rows = self.rows()
+        self.ok(bare(w.words["again"]) in bare(said) and rows == [w.words["yes"], w.words["no"]], "It asks first",
+                [said, *rows])
+        self.pick(w.words["yes"])
+        self.scene_plays(w.lift, self.arrive(w.lift, scene_s=SCENE_S), "The first scene")
+        before = self.stamp()
+        self.go_through(w.lift, w.cloister)
+        self.as_before(self.kept["set out"], self.saved(before), "The pair sets out with the same things as the first time")
+        self.scene_plays(w.cloister, self.arrive(w.cloister, scene_s=SCENE_S), "The Cloister's scene")
 
     # ------------------------------------------------------------ the test room of ../own-things
     def trip(self, row: int, what: str) -> None:
@@ -591,8 +607,11 @@ class HubTest(Player):
         other += [f"{s.bag.get(i, 0)} {items.name_of(i)}, not {n}" for i, n in gives["bag"].items() if s.bag.get(i, 0) != n]
         self.ok(not other, what, "; ".join(other))
 
-    def begins_anew(self, s: Saved, story, was: Saved) -> None:
-        """A story begins with the things of a New Game, and nobody else is touched."""
+    def last_save(self) -> "Saved | None":
+        return Saved(self.autosave) if self.autosave.is_file() else None
+
+    def begins_anew(self, s: Saved, story, was: "Saved | None") -> None:
+        """A story begins with the things of a New Game, and nobody else is touched. ``was`` = the save before it, if there is one."""
         other = [] if s.gil == kept_things.GIL else [f"{s.gil} gil"]
         if s.bag != kept_things.BAG:
             other.append(f"the bag holds {carries(s.bag)}")
@@ -603,6 +622,8 @@ class HubTest(Player):
             if (p["hp"], p["mp"]) != (p["most_hp"], p["most_mp"]):
                 other.append(f"{name(who)} has {p['hp']} of {p['most_hp']} HP, {p['mp']} of {p['most_mp']} MP")
         self.ok(not other, f"{story.name} begins with the levels, gear, items and gil of a New Game", "; ".join(other))
+        if was is None:
+            return
         other = [name(who) for who, p in was.people.items() if who not in story.card.party and p != s.people.get(who)]
         self.ok(not other, "Whoever is not in it is as before", ", ".join(other))
 
@@ -679,6 +700,7 @@ HUB = [[("1", "The hub's room", "the_room", ""),
         ("5", "Highgale Heights, Continue", "highgale_goes_on", ""),
         ("6", "Black Lantern Village, Start over", "village_starts_over", ""),
         ("8", "The end of Black Lantern Village", "village_ends", ""),
+        ("9", "Highgale Heights, Start over", "highgale_starts_over", "set out"),
         ("7a", "Back into Highgale, and leave the game there", "leave_the_game_in_highgale", "")],
        [("7b", "Start the game again and load: Go home and Continue still work", "after_a_new_start", "left in Highgale")]]
 OWN_THINGS = [[("A", "The test room: own things for each story", "trips", "")],

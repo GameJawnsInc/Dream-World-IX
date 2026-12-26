@@ -116,8 +116,8 @@ def found(report) -> set:
 
 # ---------------------------------------------------------------- a hub that works
 @pytest.mark.parametrize("parts, begun, checks", [
-    ("1", (), 5), ("2 3", (), 15), ("4", BEGUN[:6], 8), ("5", BEGUN, 7), ("6 8", BEGUN, 8), ("7a 7b", BEGUN, 13),
-    ("A B", BEGUN, 9), ("T1", (), 4), ("T2 T3", (), 9), ("T4 T5", TALE, 5), ("O1 O2 O3 O4 O5 O6 O7", (), 19)])
+    ("1", (), 5), ("2 3", (), 15), ("4", BEGUN[:6], 9), ("5", BEGUN, 7), ("6 8", BEGUN, 9), ("7a 7b", BEGUN, 13),
+    ("2 3 9", (), 19), ("A B", BEGUN, 9), ("T1", (), 4), ("T2 T3", (), 9), ("T4 T5", TALE, 5), ("O1 O2 O3 O4 O5 O6 O7", (), 19)])
 def test_a_hub_that_works(game, tmp_path, monkeypatch, parts, begun, checks):
     report = played(game, tmp_path, parts, begun=begun, monkeypatch=monkeypatch, only="own" if "O" in parts else "")
     assert came(report) == {no: "RIGHT" for no in parts.split()} and report.right, report.text()
@@ -129,7 +129,7 @@ def test_a_hub_that_works(game, tmp_path, monkeypatch, parts, begun, checks):
 def test_all_the_parts_are_played_and_none_twice(monkeypatch):
     whole, hub, things, town, own = ([p for start in play_hub.starts_of(only) for p in start]
                                      for only in ("", "hub", "things", "town", "own"))
-    assert sorted(whole) == sorted(hub + things + town) and [p[0] for p in hub] == "1 2 3 4 5 6 8 7a 7b".split()
+    assert sorted(whole) == sorted(hub + things + town) and [p[0] for p in hub] == "1 2 3 4 5 6 8 9 7a 7b".split()
     assert [p[0] for p in whole[-5:]] == ["T1", "T2", "T3", "T4", "T5"]              # nothing leads back from the original game
     assert [len(play_hub.starts_of(only)) for only in ("", "hub", "things", "town", "own")] == [4, 2, 2, 1, 2]
     assert all(callable(getattr(play_hub.HubTest, part)) for _no, _title, part, _needs in [*whole, *own])
@@ -189,7 +189,8 @@ def test_the_report_says_when_the_rooms_were_built(game):
     ("6", BEGUN, "remembers spills", {"What happened in the village is forgotten", "What happened in Highgale is not"}),
     ("8", BEGUN, "ending", {"Stiltzkin calls the village finished"}),
     ("7a 7b", BEGUN, "forgets", {"The moogle in HG_CLOISTER offers to go home"}),
-    ("2 3 5", (), "grows", {"They have the levels and the gear they had"}),
+    ("2 3 5", (), "grows", {"They have the levels, gear, items and gil they had"}),
+    ("2 3 4 5", (), "untraded", {"Black Lantern Village begins with the levels, gear, items and gil of a New Game"}),
     ("A", BEGUN, "wrong blind", {
         "Into the story: nothing is wrong on arrival", "Home again: nothing is wrong on arrival",
         "Sixty trips: nothing is wrong on arrival", "Into the story once more: nothing is wrong on arrival",

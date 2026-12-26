@@ -27,17 +27,14 @@ learn = { freya = ["Lancer", "Reis's Wind"], steiner = ["Minus Strike", "Cover"]
 items = [["Potion", 10], ["Hi-Potion", 4], ["Phoenix Down", 3], ["Tent", 1]]
 gil = 2500
 top_up = true
+# The rest of a New Game's bag, and the gear that the new gear has just replaced. Sold, they are worth more than the whole
+# purse, and the first stall is meant to be one real choice. It comes last in the row, after the new gear is on. It has to be on
+# this flag: "Start over" gives the story a New Game's bag again (own_things in ../../journeys.toml).
+remove_items = [["Ether", 2], ["Remedy", 2], "Phoenix Pinion", "Javelin", "Rubber Helm", "Bronze Gloves", "Broadsword", "Bronze Helm", "Bronze Armor"]
 
 [on_entry.equip]
 freya = { weapon = "Partisan", head = "Barbut", wrist = "Silver Gloves", body = "Linen Cuirass" }
 steiner = { weapon = "Mythril Sword", head = "Barbut", wrist = "Silver Gloves", body = "Linen Cuirass" }
-
-# The rest of a New Game's bag, and the gear that the new gear has just replaced. Sold, they are worth more than the whole
-# purse, and the first stall is meant to be one real choice. Once in a save: ../../journeys.toml names the flag too, so
-# "Start over" leaves it set, and nobody loses an Ether they found.
-[[on_entry]]
-flag = 12000
-remove_items = [["Ether", 2], ["Remedy", 2], "Phoenix Pinion", "Javelin", "Rubber Helm", "Bronze Gloves", "Broadsword", "Bronze Helm", "Bronze Armor"]
 
 [player]
 model = "GEO_MAIN_F0_FRJ"        # Freya

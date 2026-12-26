@@ -356,7 +356,7 @@ asks for it. The [test room](../own-things/README.md) and a hub with it are righ
 
    Two faults came out, and both are repaired: the later `[[on_entry]]` rows of a full room ran first, so Highgale's old gear
    stayed in the bag, and a room in which nobody speaks had no text file, which was an error in the game's log on every visit.
-   Not played: battles, a save at a moogle, *Start over* in Highgale, the original game beyond its first line, a hub with a save
+   Not played: battles, a save at a moogle, the original game beyond its first line, a hub with a save
    from late in the game, forked slices, two stories with battles, songs or models of their own (part 3), and an update of a
    story under an old save (parts 1, 2 and 4). No old folders were in the game, so the deploy had none to name.
 6. **What the hub can't do, and the silent mistakes** (parts 5 and 6). *Done.*
@@ -366,8 +366,8 @@ asks for it. The [test room](../own-things/README.md) and a hub with it are righ
    [hall of two stories](../test-things/README.md) (`play_hub.py --deploy --only own`): both stories begin with a New Game's things
    and keep their own, coming home changes nothing, the door out of the hub gives the player's own back, all of it also after a new
    start of the game, and *Start over* begins with new things. Not tried: a save from late in the game, support abilities that a
-   lower level switches off, key items, and a room that takes in more people. What waits is switching it on in the hub of
-   the two zones, which the owner decides.
+   lower level switches off, key items, and a room that takes in more people. The hub of the two zones has it on now,
+   and was right with it in all 10 parts, *Start over* in Highgale among them.
 
 ## To repeat it
 

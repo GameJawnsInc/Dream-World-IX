@@ -7,7 +7,7 @@ goes home from a save point, and goes on with either story later.
 **Status:** built, and the computer played it in the game on 2026-12-25 ([how](#let-the-computer-play-it)). All of the
 [list below](#what-to-try-in-this-order) holds. It found one fault, the pair's old gear left in the bag, and after its repair
 everything was right. For point 7 the test loaded the game's own autosave. Still untested: a save at a moogle, any battle, the
-rooms that are not on its way, *Start over* in Highgale, and how it all looks to a person.
+rooms that are not on its way, a save from late in the game, and how it all looks to a person.
 
 | File | What it says |
 |---|---|
@@ -86,6 +86,9 @@ disk and from the list, run the `revert_journey.py` that the deploy names in its
 `tools/scroll_out/journey-4650/`. It takes back one deploy. After a second one it puts the first one's folder back, so then
 untick the folder and delete it by hand.
 
+Each of the two stories has [its own levels, gear, items and gil](../../ff9mapkit/docs/JOURNEYS.md#own-things-for-each-story)
+(`own_things = true` in `journeys.toml`). A save in which one is under way already goes on with what the player has.
+
 ## What to try, in this order
 
 1. **The hub's room.** You are a moogle, and Stiltzkin stands beside you. Are both on the floor, and can you walk around? If
@@ -94,15 +97,16 @@ untick the folder and delete it by hand.
    at level 22 with full HP and MP. The bag holds 10 Potions, 4 Hi-Potions, 3 Phoenix Downs and a Tent, and there are
    2,500 gil. Freya knows Lancer and Reis's Wind, Steiner knows Minus Strike and Cover.
 3. **The Cloister, Mobell, *Go home*.** The hub again. You are the moogle, and the menu shows Zidane.
-4. **Black Lantern Village, *Begin*.** The square with Zidane. Go into the inn, talk to the moogle there, and *Go home*.
+4. **Black Lantern Village, *Begin*.** The square with Zidane, at level 1, with a New Game's bag and 500 gil. Go into the inn, talk to the moogle there, and *Go home*.
 5. **Highgale Heights, *Continue*.** The Cloister, by the door you came in by, with Freya and Steiner. The first scene does
-   not play again.
+   not play again. They have the levels, gear, items and gil that they had.
 6. **Black Lantern Village, *Start over*.** The village begins again. Highgale's *Continue* still leads to the Cloister.
 7. **Save in a story, quit, and load.** *Go home* and *Continue* still work.
 8. **The end of Black Lantern Village.** It comes once the Elder has the stone back: walk up to the shrine in the square.
    The stone glows in its cage as you come in. At the shrine there is one line, then the hub, which now calls the story
    *(finished)*. *Continue* leads back to the square, and no scene starts again. To see it without playing there, begin the
    Village at the hub, set story flag 8803 under **~ ▸ Flags**, and choose **~ ▸ Reload field**.
+9. **Highgale Heights, *Start over*.** The pair sets out as in point 2, with the same bag and purse. The Village keeps its own.
 
 The first room of a story (`HG_LIFT`, `HM_SQUARE`) also applies its card when you warp there with **~** in a save that has
 not been at a hub, and also where the room is deployed by itself: the party and the story point become the story's, once per
@@ -115,9 +119,5 @@ save. The other rooms change nothing.
   ([the way home](../../ff9mapkit/docs/FORMAT.md#the-way-home-to--hub-to--end)). Where a story ends, the owner decides.
 - **A face of its own.** The room has no picture, no name in the menu (`[field] location`), no music and no save point yet.
 - **The two texts before the stories** are drafts for the owner.
-- Levels, items and gil belong to the whole save, not to a story. A hub [can keep a set for
-  each](../../ff9mapkit/docs/JOURNEYS.md#own-things-for-each-story). This one doesn't yet: that waits for the game.
-  Highgale's first room fills the bag and the purse up to what its story needs. The first time, it also takes out what a
-  New Game had put there: 2 Ethers, 2 Remedies and a Phoenix Pinion, also for a player who has been in the Village before.
-- ***Start over* puts Freya and Steiner back to level 22** and into the gear they set out with. What they wore goes into
-  the bag.
+- **A save from late in the game** has not been tried with own things for each story.
+- Learned abilities and cards still belong to the whole save, not to a story.

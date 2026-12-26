@@ -323,8 +323,9 @@ Story flags, in the order they are set: `arrived`, `ondine_asked`, `cable_found`
 `hilde_confessed`, `peace_signal`, `bells_armed`, `hunters_landed`, `evacuated`, `standoff_done`,
 `eisenhild_down`, `bridge_rebuilt`, `named`. The moogle letters use the kit's Mognet support.
 
-One flag stands outside the band on purpose: **12000**, once the first room has emptied a New Game's bag. The hub's
-`journeys.toml` names it too, so *Start over* leaves it set.
+The first room empties a New Game's bag in the same row that gives the pair their things, on its own flag 10400. At the hub
+the story has [levels, gear, items and gil of its own](../../ff9mapkit/docs/JOURNEYS.md#own-things-for-each-story), so *Start over*
+does both again. Flag 12000, which did the emptying until 2026-12-25, is not used any more.
 
 ## Battles
 
