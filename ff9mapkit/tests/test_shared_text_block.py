@@ -140,3 +140,56 @@ def test_dictionary_lines_registers_only_custom_blocks():
     assert lines[:2] == ["MessageFile 20000 MES_DWIX_20000", "MessageFile 20001 MES_DWIX_20001"]   # distinct, sorted
     assert lines[2:] == ["FieldScene A", "FieldScene B", "FieldScene C", "FieldScene D"]            # then the scenes
     assert not any("MessageFile 1073" in l for l in lines)                                          # base -> no line
+
+
+# ---------------------------------------------------------------- a room in which nobody says anything
+ROOM = """
+[field]
+id = {id}
+name = "{name}"
+area = 11
+{more}
+[camera]
+pitch = 48
+distance = 4500
+fov = 42.2
+[walkmesh]
+quad = [[-1200, 200], [1200, 200], [1200, -1900], [-1200, -1900]]
+frame = "world"
+[player]
+spawn = [0, -1100]
+"""
+
+
+def _room(tmp_path, fid, more="", then=""):
+    folder = tmp_path / f"R{fid}"
+    folder.mkdir()
+    (folder / "r.field.toml").write_text(ROOM.format(id=fid, name=f"R{fid}", more=more) + then, encoding="utf-8")
+    return FieldProject.load(folder / "r.field.toml")
+
+
+SPEAKER = '[[npc]]\nname = "A"\npreset = "vivi"\npos = [300, -900]\ndialogue = "Hello."\n'
+
+
+def test_a_room_without_a_word_ships_a_text_file_of_its_own(tmp_path):
+    """Its block is registered, so the game loads it on every visit, and one without a line is an error to the game (seen in the
+    test town, 2026-12-25: TT_ROAD and TT_HUT)."""
+    from ff9mapkit.config import LANGS
+    from ff9mapkit.dialogue import parse_mes
+    out = tmp_path / "mod"
+    build_mod([_room(tmp_path, 31082)], out)
+    assert "MessageFile 31082 " in (out / "DictionaryPatch.txt").read_text(encoding="utf-8")
+    for lang in LANGS:
+        (mes,) = out.rglob(f"text/{lang}/field/31082.mes")
+        assert [e.text for e in parse_mes(mes.read_text(encoding="utf-8")).values()] == [""], lang
+
+
+def test_a_room_without_a_word_leaves_a_block_alone_that_its_file_names(tmp_path):
+    """Others may have their lines on it, and a deploy of this room alone would put its file in the place of theirs."""
+    named = _room(tmp_path, 31083, more="text_block = 31090")
+    assert B.ships_field_mes(named) is False
+    build_mod([named], tmp_path / "alone")
+    assert not list((tmp_path / "alone").rglob("field/*.mes"))
+    build_mod([_room(tmp_path, 31090, then=SPEAKER), _room(tmp_path, 31084, more="text_block = 31090")], tmp_path / "both")
+    texts = [p.read_text(encoding="utf-8") for p in (tmp_path / "both").rglob("field/31090.mes")]
+    assert texts and all("Hello." in t and B.NO_LINES not in t for t in texts)

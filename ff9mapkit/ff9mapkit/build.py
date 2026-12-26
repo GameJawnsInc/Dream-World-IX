@@ -540,6 +540,13 @@ class FieldProject:
         return not is_real_text_block(self.text_block)
 
     @property
+    def sole_text_block(self) -> bool:
+        """True when no other room's file can have lines on this field's registered block: it is the field's own id, and
+        not a block that the file names (rooms may share one of those)."""
+        named = self.field.get("text_block")
+        return self.register_text_block and self.text_block == self.id and (named is None or int(named) == self.id)
+
+    @property
     def fbg(self) -> str:
         return fbg_name(self.area, self.name)
 
@@ -5245,13 +5252,13 @@ def ships_field_mes(project: FieldProject) -> bool:
     """Would :func:`build_field` write ``field/<text_block>.mes`` for this project? Mirrors its two branches
     without building. A composed VERBATIM ``.eb`` (``[verbatim_eb] bin``) ships the donor's whole text as its
     base plus every appended channel, so it counts as a writer (the loud side). A synthesized field writes one
-    exactly when :func:`collect_text` yields a body or a ``[carry_text]`` plan carries donor lines, because
-    ``_write_field_mes`` skips an empty body. Offline: no templates, no install. ``tests/test_lint.py`` pins
+    exactly when :func:`collect_text` yields a body or a ``[carry_text]`` plan carries donor lines, or when it is on a
+    block of its own (:data:`NO_LINES`); ``_write_field_mes`` skips any other empty body. Offline: no templates, no install. ``tests/test_lint.py`` pins
     it against what real builds write."""
     spec = project.raw.get("verbatim_eb")
     if spec and spec.get("bin"):
         return True
-    return bool(collect_text(project)[0]) or bool(project.carry_text_plan())
+    return project.sole_text_block or bool(collect_text(project)[0]) or bool(project.carry_text_plan())
 
 
 def _donor_text_served(project: FieldProject) -> tuple:
@@ -13436,6 +13443,7 @@ class FieldResult:
     name: str = ""                  # the member name (for shared-text_block reconcile error messages)
     text_block: int = 1073          # the field's mesID -- the `field/<text_block>.mes` key (may be SHARED)
     register_text_block: bool = False   # custom mesID -> emit a MessageFile line so the FieldScene gate passes
+    sole_text_block: bool = False       # the block is this field's alone -> it ships a .mes even without a line
     location_line: str | None = None    # authored `LocationName <id> <title>` directive ([field] location)
     mint_lines: list = _dc_field(default_factory=list)   # `3DModel <id> <name>` directives for [[mint]] ids
     # per-language .mes pieces, written by build_mod (NOT build_field) so members that SHARE a text_block
@@ -13881,7 +13889,8 @@ def build_field(project: FieldProject, layout: ModLayout, *, langs=LANGS) -> Fie
     warnings = list(dict.fromkeys(warnings))
     return FieldResult(dict_line=dict_line, battle=battle, battle_bgm=bgm_pairs, fbg=fbg, warnings=warnings,
                        name=project.name, text_block=project.text_block, mes_parts=mes_parts,
-                       register_text_block=project.register_text_block, location_line=location_line,
+                       register_text_block=project.register_text_block, sole_text_block=project.sole_text_block,
+                       location_line=location_line,
                        mint_lines=mint_lines)
 
 
@@ -14663,11 +14672,20 @@ def _assign_suffix_offsets(projects) -> None:
                 p.suffix_txid_offset = i * _SHARED_SUFFIX_STRIDE
 
 
+#: The .mes of a room in which nobody says anything: one empty line. The game loads a room's text on every visit, and a block
+#: without a single line is an error to it ("Failed to load embaded resources" in output_log.txt), which breaks its loader off
+#: half way. An empty FILE would not do: the engine skips it.
+NO_LINES = "_[TXID=0][STRT=0,1][ENDN]"
+
+
 def _write_field_mes(results: list, layout, langs) -> None:
     """Write each field's ``field/<text_block>.mes`` ONCE per language, reconciling members that share a
     text_block (:func:`_reconcile_mes`). A block with a single contributing member takes a fast path that
     writes its exact bytes (``inplace + suffix``) -- so every non-shared field is byte-identical to the old
-    per-member write (no golden-test churn); only genuinely shared blocks go through the merge."""
+    per-member write (no golden-test churn); only genuinely shared blocks go through the merge. A field without a line
+    ships :data:`NO_LINES` if the block is its own (``sole_text_block``). On a block that others may have lines on it ships
+    nothing, because a deploy of that one room would put its file in the place of theirs."""
+    alone = {r.text_block for r in results if r.sole_text_block}
     groups: dict = {}                                                 # (text_block, lang) -> [(name, parts)]
     for r in results:
         for lang, parts in r.mes_parts.items():
@@ -14678,6 +14696,8 @@ def _write_field_mes(results: list, layout, langs) -> None:
             body = inplace + suffix
         else:
             body = _reconcile_mes(text_block, lang, [(n, b, i, s) for n, (b, i, s) in members])
+        if not body and text_block in alone:
+            body = NO_LINES
         if body:
             layout.mes_path(lang, text_block).write_text(body, encoding="utf-8", newline="\n")
 
