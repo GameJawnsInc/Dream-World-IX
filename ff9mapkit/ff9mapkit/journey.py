@@ -2103,7 +2103,8 @@ def _wrong_ways(manifest: JourneyManifest, home: "Home", raw: dict, game) -> lis
     """What is wrong with the ways out of the hub's room (``raw``): those that lead to a room which a deploy of the file does
     not install, and into the original game with a menu row like any other."""
     there = {manifest.hub.get("id"), *_pack.ENGINE_IDS, *(m.new_id for plan, _dir in home.plans.values() for m in plan.members),
-             *(j.entry.field for j in manifest.journeys if j.is_bare)}
+             *(j.entry.field for j in manifest.journeys if j.is_bare),
+             *(s.get("to_real") for plan, _dir in home.plans.values() for s in plan.seams)}      # its author said so
     from .newgame import NEWGAME_FIELD, folders_with_field
     out, made = [], None
     for what, dest in dict.fromkeys((w.what, w.dest) for w in _ways(raw)):
@@ -3659,10 +3660,11 @@ def build_deploy_plan(manifest: JourneyManifest, *, newgame: str = "none") -> Jo
                     joined=Joined(manifest, folder, plans=plain, ways=ways, home=home)))
                 done_folders.add(folder)
         first = next(s for s in steps if s.folder == j.entry.campaign)      # EVERY journey's, a shared campaign's too
-        first.is_entry = True
-        first.seed_blocks = _fill_blocks(first.seed_blocks or {}, {**seed_to_field_blocks(j.seed),
+        first.is_entry, straight = True, newgame == "entry" and len(manifest.journeys) == 1
+        by_the_hub = home.own_things and j.card is not None and not straight     # it gives the bag and the gear when the story begins
+        first.seed_blocks = _fill_blocks(first.seed_blocks or {}, {**({} if by_the_hub else seed_to_field_blocks(j.seed)),
                                                                    **tuning_to_field_blocks(j.tuning)}) or None
-        if newgame == "entry" and len(manifest.journeys) == 1:
+        if straight:
             if j.card is not None:
                 first.adopt = True
             elif not start.is_empty:

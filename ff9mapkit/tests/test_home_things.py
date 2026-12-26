@@ -240,6 +240,11 @@ def test_a_row_can_say_another_bag_and_other_gear(tmp_path):
     g.enter(HUB_ID, 0).talk(AERIE, "Begin")
     assert g.bag == things.BAG, "it is the village's own start"
     assert not any("MOD-GLOBAL" in w for w in _lint(path, rooms=False)[1])
+    assert not list(tmp_path.glob("dist*/**/InitialItems.csv")), "a New Game's own bag is nobody's business"
+    path.write_text(path.read_text(encoding="utf-8").replace(ROWS.split("\n\n")[0], ""), encoding="utf-8")
+    for newgame, blocks in (("hub", None), ("entry", {"start_inventory", "equipment"})):
+        (step,) = journey.build_deploy_plan(journey.load_journeys(path), newgame=newgame).campaign_steps
+        assert (step.seed_blocks and set(step.seed_blocks)) == blocks, newgame
 
 
 def test_the_gear_of_a_new_game_goes_to_the_right_people():

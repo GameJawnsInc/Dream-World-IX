@@ -37,6 +37,7 @@ question each, because it can't judge how things look. The same as text is in `r
 | *(none)* | plays what is in the game already |
 | `--deploy` | puts all that it plays into the game first |
 | `--only hub`, `--only things`, `--only town` | plays only the hub, only the test room, or only the test town |
+| `--only own` | plays the [hall of two stories](../test-things/README.md), a hub whose stories have levels, gear, items and gil of their own. It is not among the rest: play it once the test room is right |
 
 A part that goes wrong does not end the test: the next one starts again from the hub. It needs the kit's own engine with the
 [test harness](../../ff9mapkit/docs/TEST_HARNESS.md) in it.
@@ -111,8 +112,9 @@ save. The other rooms change nothing.
   ([the way home](../../ff9mapkit/docs/FORMAT.md#the-way-home-to--hub-to--end)). Where a story ends, the owner decides.
 - **A face of its own.** The room has no picture, no name in the menu (`[field] location`), no music and no save point yet.
 - **The two texts before the stories** are drafts for the owner.
-- Levels, items and gil belong to the whole save, not to a story. Highgale's first room fills the bag and the purse up to
-  what its story needs. The first time, it also takes out what a New Game had put there: 2 Ethers, 2 Remedies and a
-  Phoenix Pinion, also for a player who has been in the Village before.
+- Levels, items and gil belong to the whole save, not to a story. A hub [can keep a set for
+  each](../../ff9mapkit/docs/JOURNEYS.md#own-things-for-each-story). This one doesn't yet: that waits for the game.
+  Highgale's first room fills the bag and the purse up to what its story needs. The first time, it also takes out what a
+  New Game had put there: 2 Ethers, 2 Remedies and a Phoenix Pinion, also for a player who has been in the Village before.
 - ***Start over* puts Freya and Steiner back to level 22** and into the gear they set out with. What they wore goes into
   the bag.

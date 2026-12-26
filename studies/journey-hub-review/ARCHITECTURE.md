@@ -332,7 +332,8 @@ A second agent, which did not see my notes, found the same causes and preferred 
 
 **I would do both, each for what it is good at.** Written numbers for story flags: they need no second file, and only they
 survive an update. Trading for what can't be divided: levels, gear, items, gil, and a slice's own set of the game's flags.
-That part waits for the [test room](../own-things/README.md).
+Levels, gear, items and gil are built that way now: `own_things = true` in the `[hub]`, off until the
+[test room](../own-things/README.md) is right in the game. A slice's set of the game's flags is not.
 
 ## The order I would take
 
@@ -347,7 +348,11 @@ That part waits for the [test room](../own-things/README.md).
    purpose. Nothing of the hub has been proven in the game until it has run there.
 6. **What the hub can't do, and the silent mistakes** (parts 5 and 6). *Done.*
 7. **Words, one folder, a shorter guide** (part 7). *Done, but for the pictures.*
-8. **Levels, gear, items and gil for each story**, once the test room holds.
+8. **Levels, gear, items and gil for each story.** *Built, off by default, and not proven in the game:*
+   [what a hub does](../own-things/README.md#what-the-hub-does-with-it). It was to wait for the test room, and what waits now is
+   switching it on. First `play_hub.py --deploy --only things`, then `--only own` for the
+   [hall of two stories](../test-things/README.md). On the stand-in both are right, and each
+   of the 8 faults put in on purpose is found.
 
 ## To repeat it
 

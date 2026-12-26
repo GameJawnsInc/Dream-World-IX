@@ -1,0 +1,54 @@
+# TH_HALL -- the hub. ../../README.md says what it is for.
+
+format = 1
+
+[field]
+id = 31090
+name = "TH_HALL"
+area = 11
+title = "Test hall"
+
+[camera]
+pitch = 48.0
+distance = 4500
+fov = 42.2
+[camera.frame]
+back = 205
+front = 432
+
+[walkmesh]
+quad = [[-1220, 257], [1220, 257], [1220, -1931], [-1220, -1931]]
+frame = "world"
+
+[[layers]]
+image = "art/back.png"
+z = 4000
+[[layers]]
+image = "art/floor.png"
+z = 3000
+
+[player]
+spawn = [0, -1100]
+
+[[npc]]
+name = "keeper"
+model = "GEO_NPC_F0_CSO"
+pos = [450, -600]
+
+[journey_menu]
+npc = "keeper"
+
+[[on_entry]]                           # the player's own things: not those of a New Game, so that the two can be told apart
+flag = 12368
+levels = { zidane = 7 }
+gil = 4321
+items = [["Potion", 20], ["Tent", 3]]
+top_up = true
+[on_entry.equip]
+zidane = { weapon = "Mage Masher" }
+
+[[gateway]]                            # the left edge: out of the hub. The player's own things have to come back here
+name = "out of the hub"
+to = 31070
+entrance = 0
+zone = [[-1220, 257], [-1000, 257], [-1000, -1931], [-1220, -1931]]

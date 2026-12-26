@@ -50,6 +50,10 @@ Built and tested without the game. Nobody has played it yet.
   the name you typed (`import-chain --story-name` and `--scenario`), and it starts in that region's first field. **Fill entry
   from forks** and `--reconcile` are only for files from before.
 - **[Older and generated hubs](docs/JOURNEYS_OLDER.md) have a guide of their own**, so the one about the hub is a third shorter.
+- **Each story can have its own levels, gear, items and gil**, with `own_things = true` under `[hub]`, or **Own things for each
+  story…** on the hub in the Workspace. A story begins with those of a New Game, then its first room gives what it has. The player
+  gets a story's things when they pick it, and their own back at a door out of the hub
+  ([more](docs/JOURNEYS.md#own-things-for-each-story)). Off unless you ask for it, because nobody has tried it in the game yet.
 - **`lint-journey` says what used to go wrong without a word:** a story that no menu offers, a row, a person or a door behind
   a shared flag that nothing sets, a door from the hub to a room that the deploy doesn't install, and rooms in which the
   player walks as Zidane though he is not in the party.

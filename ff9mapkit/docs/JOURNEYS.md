@@ -115,7 +115,7 @@ One `[[journey]]` row per story. In the Workspace, **Add story…** writes one.
 | `[[journey.link]]` | sends a forked room's exit to a room of another campaign ([below](#how-one-campaign-leads-to-the-next)) |
 | `exits` | ids of the game's own fields that the story's forked rooms lead out to on purpose, so the check stays quiet about them |
 | `removed` | takes the story out of the hub. Its row stays ([why](#rename-move-or-remove-a-story)). |
-| `[journey.seed]` | `inventory` and `equipment` for New Game ([one set for the whole mod](#new-games-own-files)) |
+| `[journey.seed]` | `inventory` and `equipment` for New Game ([one set for the whole mod](#new-games-own-files)), or for this story alone if each has [its own things](#own-things-for-each-story) |
 | `[[journey.tuning.<block>]]` | character and ability balance, as a `field.toml` writes it (also one set for the whole mod) |
 
 - **The rows can stand in any order.** To change the menu, or to take a story out, see
@@ -175,6 +175,7 @@ It says which room is the hub. The rest is about how the hub looks, and is in th
 | `room` | the hub's `field.toml` |
 | `campaign` | in place of `room`: the folder of a campaign, for [a hub of several rooms](#a-hub-of-several-rooms) |
 | `order` | the `id`s of the stories in the order of the menu. One that it doesn't name comes after them. Default: the order of the rows |
+| `own_things` | `true`: every story has [its own levels, gear, items and gil](#own-things-for-each-story). Default: one set for all |
 | `savepoints` | `false` takes the *Go home* row out of every save point of the stories |
 | `words` | the kit's own words, where you want others: `words = { begin = "Let's go!", stay = "Not today." }` |
 
@@ -329,7 +330,8 @@ A New Game leads to the hub, so without a row for it nobody can play the origina
 The pick asks first, because nothing in the original game leads back to the hub. Then it starts the game as a New Game does
 once its opening film is over: in the cargo room of the Prima Vista, with Zidane alone and the game's story flags clear. The
 stories keep their places in the save. Levels, items and gil stay as they are too, for a save has one set of those. So offer
-it as something to do first, or in a save of its own.
+it as something to do first, or in a save of its own. In a hub with [own things for each story](#own-things-for-each-story)
+everybody begins it with those of a New Game.
 
 It has not been played from a hub yet. The kit's story trace has shown that a New Game goes on properly from a warp into that
 room.
@@ -369,8 +371,44 @@ can't have a save point of yours, but it takes a door or a menu row.
   comes to the hub out of a normal game would lose their progress in it. So in such a save the hub asks first, and
   `lint-journey` names these stories.
 - *Continue* brings the player to the room they left by the entrance they had come in by, not to the spot they stood on.
+- **With `own_things = true` in the `[hub]`**, levels, gear, items and gil move into the left column. The next part has the
+  rest.
 - The places take the top of the numbers that campaigns have for story flags. A file whose campaigns need every last one
   ([5,952](GLOBAL_RESOURCES.md)) can't have such stories: give it rows with an `entry`.
+
+### Own things for each story
+
+Without this, a player who comes to a story at level 40 may leave it at level 22, and what they earn in one story comes along
+into the next. This line gives every story its own levels, experience, HP, MP, gear, items, key items and gil:
+
+```toml
+[hub]
+campaign = "town"
+own_things = true
+```
+
+In the Workspace, right-click the hub ▸ **Own things for each story…**. **Nobody has tried it in the game yet**, so it is off
+unless you ask for it.
+
+- **A story begins with what a New Game has:** 500 gil, a New Game's bag, and its people at level 1 in their first gear. Then its
+  first room gives what its `[[on_entry]]` says, as in a New Game that starts there. For another bag or other gear, write
+  `inventory` or `equipment` into its row's `[journey.seed]`.
+- **Its people** are the party on its card, and whoever its rooms name: somebody who joins, or gets a level, gear or an ability.
+  In a copy of the real game that is everybody. All others stay as they are.
+- **Coming home changes nothing.** In the hub the player still has what they had in the story. When they pick another
+  story, they get what they had in that one. *Start over* gives them new things, and its question says so.
+- **What the player had before the first story is theirs.** They get it back at a door out of the hub into another part of the
+  game, and in a row with an `entry`.
+- **These stay one set for the whole save:** learned abilities, what gear adds to somebody's growth, cards, the Moonstones
+  in the bag, and the characters and items that a mod adds. Four Moonstones are a Steam achievement, and the game would count each one
+  again that comes back.
+- **Some support abilities may be off after a change of story.** At a lower level the magic stones don't pay for all of them, so
+  the game switches some off, and nothing but the player can switch them on again.
+- **You can switch it on later.** A save in which a story is under way goes on with what the player has. Leave the `id` of
+  every story as it is, because its things lie under that name.
+- **They are in Memoria's own save file**, the one beside the game's. Without it, the player keeps what they carry at that moment.
+- `lint-journey` names a gift that would come only once although *Start over* takes everything away, because its flag is one
+  that the `journeys.toml` names.
 
 ## Several campaigns in one story
 
@@ -497,7 +535,9 @@ building the others.
 
 `[journey.seed]` `inventory` and `equipment`, and every `[[journey.tuning.<block>]]`, go into files that the game reads
 once, at New Game, for the whole mod. All stories of a hub share them, and `lint-journey` says when two rows want
-different ones. What only one story gives belongs into its first room, in an `[[on_entry]]`.
+different ones. What only one story gives belongs into its first room, in an `[[on_entry]]`. In a hub with [own things for each
+story](#own-things-for-each-story), `inventory` and `equipment` are for the story of that row, and New Game's files stay as
+they are.
 
 ```toml
 [[journey]]

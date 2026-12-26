@@ -4,6 +4,8 @@ walked by somebody who is not in it."""
 from __future__ import annotations
 
 import re
+import shutil
+from pathlib import Path
 
 import pytest
 
@@ -269,6 +271,16 @@ def test_a_room_of_a_story_behind_a_shared_flag_that_nothing_sets(tmp_path):
     assert len(said) == 1 and "member LIFT" in said[0] and "(14000) of journeys.toml" in said[0]
     _village(tmp_path, card='[journey]\nflags = [{ flag = "fair_open" }]\n')
     assert _said(p, "permanently locked") == []
+
+
+def test_a_way_out_that_the_hubs_campaign_declares(tmp_path):
+    """``[[seam]]`` says that the author means it: the room comes into the game in another way."""
+    root = tmp_path / "studies"
+    shutil.copytree(Path(__file__).resolve().parents[2] / "studies" / "test-things", root)
+    assert _said(root / "journeys.toml", "31070") == []
+    f = root / "hall" / "campaign.toml"
+    f.write_text(re.sub(r"\[\[seam\]\].*?31070\n", "", f.read_text(encoding="utf-8"), flags=re.S), encoding="utf-8")
+    assert any("31070" in e and "[[seam]]" in e for e in _lint(root / "journeys.toml")[0])
 
 
 def test_a_door_to_a_room_that_no_deploy_installs(tmp_path, monkeypatch):

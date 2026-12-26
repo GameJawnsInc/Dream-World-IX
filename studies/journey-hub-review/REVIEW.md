@@ -69,15 +69,17 @@ set for the whole save, and a story may set them: Highgale's first room does. A 
 of a normal game with Freya at level 40 has her at 22 after a visit. `docs/JOURNEYS.md` says that a hub can stand in a
 normal game, and no check says a word about this. *Start over* pays Highgale's 2,500 gil every time, and what was bought
 with it stays. A story also starts with the wounds that the last one left.
-*Fix:* a set of things for each story, below. It waits for the test room. (ran; the wounds read)
+*Fix:* a set of things for each story, below. A hub can have it now with `own_things = true`, which is off until the test room is
+right in the game. (ran; the wounds read)
 
 ### A set of things for each story
 
 §4 and §5 said that this takes a large engine patch. By the engine's code it does not: a room's script can read all of it and
 set all of it. [`studies/own-things`](../own-things/README.md) is **one test room for the game** that does it, with a menu to
 go into a story and home again, and a window that says what arrived wrong. Played without the game, on random saves with
-random levels, gear, bags and gil, nothing did, and seven versions broken on purpose were noticed. **What the game does is
-still to be seen.** Only then the hub.
+random levels, gear, bags and gil, nothing did, and eight versions broken on purpose were noticed. **What the game does is
+still to be seen.** The hub can do it too ([how](../own-things/README.md#what-the-hub-does-with-it)), and nobody should switch
+it on before.
 
 | Each story would have its own | Still one for the whole save |
 |---|---|
@@ -90,11 +92,10 @@ One thing gets lost: **support abilities can go off and stay off.** When somebod
 longer pay for all of them, the engine switches the rest off, and a script cannot switch one on again. That needs a small
 patch, one new command. Without it, whoever changes level between home and a story has to switch some on by hand.
 
-It would end N2, and a start card could then say levels, gear, items and gil. What the hub has to mind then is in the test
-room's notes, [*If it holds*](../own-things/README.md#if-it-holds-what-the-hub-has-to-mind). Two more to settle:
+It ends N2 where it is switched on. A new start has the levels, gear, bag and gil of a New Game, then the first room gives what it
+has. Left:
 
 - Characters and items that the kit adds need places of their own in a list.
-- A new start needs the bag and gear of a New Game, or what the card says.
 
 ### From the first pass
 

@@ -74,6 +74,8 @@ the field-70 override. What to know before you touch one (schema: `ff9mapkit/doc
 - **`original_game = true`** in a `[journey_menu]` or on a `[[choice]]` row starts the original game. Never a bare `warp = 50`.
 - **A story of `--verbatim` rooms starts anew at every pick** (`resume = false`): it runs on the game's own
   flags, and a save has one set of them.
+- **Own levels, gear, items and gil for each story**: `[hub] own_things = true` (`ff9mapkit/things.py`). Off by default and NOT
+  proven in the game: don't switch it on for the owner's hubs before `play_hub.py --only things` and `--only own` are right there.
 - The save record is `ff9mapkit/home.py`; `tests/_playthrough.py` plays whole hubs without the game. In
   the game it is NOT proven yet: `py studies/story-hub/play_hub.py --deploy` plays the owner's hub there and writes a report.
 - **The older form still works:** a row with an `entry` (select -> seed -> warp, from the start each time)

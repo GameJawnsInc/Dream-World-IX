@@ -91,6 +91,9 @@ saved tables. Items, equipment, gil, levels and learned abilities belong to the 
 player earns in one story comes along into the next. *Start over* closes a story's chests again but
 takes nothing away. The whole list: [`JOURNEYS.md`](JOURNEYS.md#what-a-save-holds).
 
+`own_things = true` under `[hub]` gives each story [its own](JOURNEYS.md#own-things-for-each-story). It has not
+been tried in the game yet, so it is off by default.
+
 ### A dialogue edit can be "(saved)" yet still show the old line in-game (text-block shadow)
 
 A saved Script-panel edit still needs a rebuild + redeploy, and can be shadowed by a higher-priority

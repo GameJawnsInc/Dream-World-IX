@@ -15,21 +15,19 @@ import math
 import struct
 from pathlib import Path
 
-from ff9mapkit import items, save as _save, save_items
+from ff9mapkit import save as _save, save_items, things
 from ff9mapkit.eb import EbScript, disasm as D
 from ff9mapkit.home import END_ENTRANCE
 from ff9mapkit.scene.bgi import BgiWalkmesh
 from harness.fakegame import FakeGame
 
-from ._playthrough import NOTHING, Built, _does, _function
+from ._playthrough import NOTHING, Built, _does, _experience, _function
 
 FREYA, STEINER, ZIDANE = 4, 3, 0
 OWN_THINGS, IN_THE_STORY = 31070, "Global.Bit[13300]"
+HALL, NORTH, SOUTH = 31090, 31091, 31092             # studies/test-things
 TOWN, TOWN_INN = 31080, 31081                        # studies/test-town. The tale is the save's story 11 (ff9mapkit/home.py)
 HUT_IN_THE_SAVE, TALE_SEEN, OPENING = 1666, "Global.Bit[13314]", 50
-NEW_GAME = {"Potion": 7, "Ether": 2, "Remedy": 2, "Phoenix Pinion": 1}, 500               # studies/aerie-campaign/BALANCE.md
-STOCK_GEAR = {FREYA: ("Javelin", "Rubber Helm", "Bronze Gloves", "Linen Cuirass", None),
-              STEINER: ("Broadsword", "Bronze Helm", None, "Bronze Armor", None)}
 
 
 class Ask(Exception):
@@ -50,7 +48,8 @@ class Gone(Exception):
 
 class Life(Built):
     """One save and the scripts that run on it. A window with rows stops the script (:class:`Ask`), and so does a warp."""
-    KEPT = ("map", "places", "bag", "gil", "levels", "gear", "knows", "lists", "free", "_mask", "_picked", "_first_tick")
+    KEPT = ("map", "places", "bag", "gil", "levels", "exp", "hp", "mp", "gear", "knows", "lists", "free", "_mask", "_picked",
+            "_first_tick")
 
     def __init__(self, *dists):
         self.steps_into: dict = {}                   # {field id: what a step into each zone runs that leads nowhere}
@@ -61,8 +60,9 @@ class Life(Built):
     def new_game(self) -> None:
         self.save[:] = bytes(len(self.save))
         self.places, self.levels, self.lists, self.knows = [ZIDANE, None, None, None], {}, {}, set()
-        self.bag, self.gil = {items.resolve(i): n for i, n in NEW_GAME[0].items()}, NEW_GAME[1]
-        self.gear = {who: [items.resolve(i) if i else NOTHING for i in worn] for who, worn in STOCK_GEAR.items()}
+        self.exp, self.hp, self.mp = {}, {}, {}
+        self.bag, self.gil = dict(things.BAG), things.GIL
+        self.gear = {who: list(worn) for who, worn in things.GEAR_OF.items()}
 
     def install(self, dist):
         for path in Path(dist).rglob("us/EVT_*.eb.bytes"):
@@ -116,7 +116,8 @@ def lived(dists, *steps) -> dict:
     there.save, there.places, there.bag, there.gil, there.gear = life.save, life.places, life.bag, life.gil, life.gear
     for what, *how in steps:
         getattr(there, what)(*how)
-    return {"save": bytes(there.save), **{k: getattr(there, k) for k in ("places", "bag", "gil", "levels", "gear", "knows")}}
+    return {"save": bytes(there.save), **{k: getattr(there, k) for k in ("places", "bag", "gil", "levels", "exp", "hp", "mp",
+                                                                         "gear", "knows", "lists")}}
 
 
 def _number(model) -> int:
@@ -139,6 +140,8 @@ class HubGame(FakeGame):
         self.facing_mode, self.clearance = "published", 80.0
         self.going, self.leaving, self.dists = None, None, [Path(d) for d in dists]
         self.floors: dict = {}
+        if "untraded" in self.faults:                # the trade of the hall does nothing
+            self.life.shared[HALL] = dict.fromkeys(self.life.shared[HALL], b"\x04")
         if begun:                                    # a save that has been played already (:func:`lived`)
             self.life.go_back({**self.life.remember(), **begun})
             self.visit(hub)
@@ -151,16 +154,12 @@ class HubGame(FakeGame):
     def autosave(self) -> Path:
         return self.dir / "save" / "SavedData_ww_Memoria_Autosave.dat"
 
-    def _most(self, who: int) -> tuple:
-        level = self.life.levels.get(who, 1)
-        return 100 + 30 * level, 20 + 4 * level
-
     def write_autosave(self, field: int) -> None:
         life, people = self.life, []
         for who in range(12):
-            level, (hp, mp) = life.levels.get(who, 1), self._most(who)
-            people.append({"name": f"P{who}", "level": str(level), "exp": str(level * level * 10),
-                           "cur": {"hp": str(hp - ("tired" in self.faults) * 5), "mp": str(mp)},
+            (hp, mp), now = life.most(who), life.points(who)
+            people.append({"name": f"P{who}", "level": str(life.level(who)), "exp": str(life.exp.get(who, _experience(life.level(who)))),
+                           "cur": {"hp": str(now[0] - ("tired" in self.faults) * 5), "mp": str(now[1])},
                            "max": {"hp": str(hp), "mp": str(mp)},
                            "info": {"slot_no": str(who), "menu_type": str(who)},
                            "equip": [str(i) for i in life.gear.get(who, [NOTHING] * 5)],
@@ -170,7 +169,7 @@ class HubGame(FakeGame):
                 save_items.COMMON: {"players": people, "slot": [str(255 if w is None else w) for w in life.places],
                                     "gil": str(life.gil), "items": bag},
                 "stand-in": {"field": str(field), "levels": {str(w): str(n) for w, n in life.levels.items()},
-                             "lists": {k: _packed(v) for k, v in life.lists.items()}}}
+                             "lists": {str(k): _packed(v) for k, v in life.lists.items()}}}
         self.autosave.parent.mkdir(parents=True, exist_ok=True)
         self.autosave.write_bytes(_node(tree))
 
@@ -184,8 +183,10 @@ class HubGame(FakeGame):
         life.gil, life.bag = int(common["gil"]), {int(i["id"]): int(i["count"]) for i in common["items"]}
         life.levels = {int(w): int(n) for w, n in own["levels"].items()}
         life.gear = {int(p["info"]["slot_no"]): [int(i) for i in p["equip"]] for p in common["players"]}
+        life.exp, life.hp, life.mp = ({int(p["info"]["slot_no"]): int(get(p)) for p in common["players"]} for get in (
+            lambda p: p["exp"], lambda p: p["cur"]["hp"], lambda p: p["cur"]["mp"]))
         life.knows = {(int(p["info"]["slot_no"]), int(a["id"])) for p in common["players"] for a in p["pa_extended"]}
-        life.lists = {k: _unpacked(v) for k, v in own["lists"].items()}
+        life.lists = {_list_name(k): _unpacked(v) for k, v in own["lists"].items() if "listless" not in self.faults}
         self.ui_state = "FieldHUD"
         self.visit(int(own["field"]))
 
@@ -197,6 +198,10 @@ class HubGame(FakeGame):
             life["Global.Int16[2]"] = entrance
         if "ending" in self.faults and life["Global.Int16[2]"] >= END_ENTRANCE:
             life["Global.Int16[2]"] = 0
+        if field == NORTH and "robs" in self.faults:                      # before the save is written: the trade itself is wrong
+            life.gil, life.levels[FREYA] = life.gil + 1, 9
+        if field == HALL and "homesick" in self.faults and life.gil == 900:
+            life.gil = 4321
         self.write_autosave(field)
         self.field_id, self.control, self.going, self.leaving, self._exit = field, True, None, None, None
         self._visit += 1
@@ -400,6 +405,9 @@ class HubGame(FakeGame):
         """Through a door, by the door's own script."""
         to, life = self._exit[1], self.life
         self._exit = None
+        trade = life.shared.get(self.field_id, {})
+        if self.field_id == HALL and "open" in self.faults:                # out of the hub with a story's things
+            life.shared[HALL] = dict.fromkeys(trade, b"\x04")
         for body in life.doors.get(self.field_id, []):
             was = life.remember()
             try:
@@ -408,6 +416,7 @@ class HubGame(FakeGame):
                 if gone.room == to:
                     break
             life.go_back(was)
+        life.shared[self.field_id] = trade
         self.visit(to)
 
     # ------------------------------------------------------------ the test room of studies/own-things
@@ -453,10 +462,15 @@ def _text(s: str) -> bytes:
     return out + bytes([n]) + raw
 
 
-def _packed(have: dict) -> str:
+def _list_name(name: str):
+    """The engine numbers its lists. That of the test room, which the stand-in plays by itself, are called by a word."""
+    return int(name) if name.isdigit() and len(name) > 1 else name
+
+
+def _packed(have) -> str:
     return repr(have)
 
 
-def _unpacked(text: str) -> dict:
+def _unpacked(text: str):
     import ast
     return ast.literal_eval(text)
