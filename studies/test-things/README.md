@@ -6,7 +6,7 @@ for the computer to play in the game. It is a test and no part of a story: the f
 The [test room](../own-things/README.md) tries the trade itself, with sixty random sets. This tries what a hub does with it: when
 it trades, how a story begins, and the door out of the hub. So play the test room first.
 
-**Status:** built, and played without the game. It has not run in the game yet.
+**Status:** built, and the computer played it in the game on 2026-12-25. All that is listed under *What it checks* was right.
 
 | Room | Field | What is in it |
 |---|---|---|
@@ -47,7 +47,7 @@ py tools/deploy_journey.py studies/test-things/journeys.toml --apply
 ## Take it out again
 
 The deploy leaves *New Game* as it is. It adds one mod folder, `FF9CustomMap-th_hall`, and puts it at the top of the game's mod
-list. This takes it out:
+list. After one deploy, this takes it out (after a second one it goes back to the first: untick the folder in the launcher then):
 
 ```bash
 py tools/scroll_out/journey-31090/revert_journey.py

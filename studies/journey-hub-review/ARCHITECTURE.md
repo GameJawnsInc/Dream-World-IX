@@ -332,8 +332,8 @@ A second agent, which did not see my notes, found the same causes and preferred 
 
 **I would do both, each for what it is good at.** Written numbers for story flags: they need no second file, and only they
 survive an update. Trading for what can't be divided: levels, gear, items, gil, and a slice's own set of the game's flags.
-Levels, gear, items and gil are built that way now: `own_things = true` in the `[hub]`, off until the
-[test room](../own-things/README.md) is right in the game. A slice's set of the game's flags is not.
+Levels, gear, items and gil are built that way now: `own_things = true` in the `[hub]`, off unless a hub
+asks for it. The [test room](../own-things/README.md) and a hub with it are right in the game. A slice's set of the game's flags is not.
 
 ## The order I would take
 
@@ -352,6 +352,7 @@ Levels, gear, items and gil are built that way now: `own_things = true` in the `
      *Continue* from there, somebody who waits for the end of a story (`finished`), and the original game's row, up to its
      first line in field 50
    - **the test room:** own levels, gear, items and gil for a story, with what a New Game has
+   - **the hall of two stories** (`--only own`, two more starts and 7 parts, all right): a hub with `own_things = true`, see 8
 
    Two faults came out, and both are repaired: the later `[[on_entry]]` rows of a full room ran first, so Highgale's old gear
    stayed in the bag, and a room in which nobody speaks had no text file, which was an error in the game's log on every visit.
@@ -360,11 +361,13 @@ Levels, gear, items and gil are built that way now: `own_things = true` in the `
    story under an old save (parts 1, 2 and 4). No old folders were in the game, so the deploy had none to name.
 6. **What the hub can't do, and the silent mistakes** (parts 5 and 6). *Done.*
 7. **Words, one folder, a shorter guide** (part 7). *Done, but for the pictures.*
-8. **Levels, gear, items and gil for each story.** *Built, off by default, and not proven in the game:*
-   [what a hub does](../own-things/README.md#what-the-hub-does-with-it). It was to wait for the test room, and what waits now is
-   switching it on. First `play_hub.py --deploy --only things`, then `--only own` for the
-   [hall of two stories](../test-things/README.md). On the stand-in both are right, and each
-   of the 8 faults put in on purpose is found.
+8. **Levels, gear, items and gil for each story.** *Built, off by default, and right in the game on 2026-12-25:*
+   [what a hub does](../own-things/README.md#what-the-hub-does-with-it). The test room was right, and so was the
+   [hall of two stories](../test-things/README.md) (`play_hub.py --deploy --only own`): both stories begin with a New Game's things
+   and keep their own, coming home changes nothing, the door out of the hub gives the player's own back, all of it also after a new
+   start of the game, and *Start over* begins with new things. Not tried: a save from late in the game, support abilities that a
+   lower level switches off, key items, and a room that takes in more people. What waits is switching it on in the hub of
+   the two zones, which the owner decides.
 
 ## To repeat it
 

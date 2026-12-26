@@ -7,8 +7,8 @@ This is one room that tries it. Somebody in it takes away what the player has, g
 player's own things back later.
 
 **A hub can do this too now**, with `own_things = true` ([the guide](../../ff9mapkit/docs/JOURNEYS.md#own-things-for-each-story)).
-It is off unless a hub asks for it, and stays so until this room and [the hall of two stories](../test-things/README.md) are right
-in the game. Room and hub run the same script for the trade, [`things.py`](../../ff9mapkit/ff9mapkit/things.py), so the room
+It is off unless a hub asks for it. This room and [the hall of two stories](../test-things/README.md) were both right in the game
+on 2026-12-25, with what a New Game has. Room and hub run the same script for the trade, [`things.py`](../../ff9mapkit/ff9mapkit/things.py), so the room
 tests what the hub does.
 
 **Status:** built, played on random saves without the game (`check.py`), and played in the game by the computer on 2026-12-25:

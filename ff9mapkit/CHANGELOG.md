@@ -14,7 +14,7 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 ### Added — the hub is a home
 
 The test harness has played this in the game: the ways between a hub and two stories, a hub of several rooms, a wait for the
-end of a story, and the original game's row. Nobody has played the rest yet.
+end of a story, the original game's row, and own things for each story. Nobody has played the rest yet.
 
 - **The player can come back to the hub.** One save holds every story. The hub's menu begins one, goes on with one
   where the player left it (*Continue*), starts it over, and marks the finished ones. Each story has a place, a party,
@@ -60,7 +60,8 @@ end of a story, and the original game's row. Nobody has played the rest yet.
 - **Each story can have its own levels, gear, items and gil**, with `own_things = true` under `[hub]`, or **Own things for each
   story…** on the hub in the Workspace. A story begins with those of a New Game, then its first room gives what it has. The player
   gets a story's things when they pick it, and their own back at a door out of the hub
-  ([more](docs/JOURNEYS.md#own-things-for-each-story)). Off unless you ask for it, because nobody has tried it in the game yet.
+  ([more](docs/JOURNEYS.md#own-things-for-each-story)). Off unless you ask for it. The test harness has played it
+  in the game with two short stories, and nobody with a save from late in the game.
 - **`lint-journey` says what used to go wrong without a word:** a story that no menu offers, a row, a person or a door behind
   a shared flag that nothing sets, a door from the hub to a room that the deploy doesn't install, and rooms in which the
   player walks as Zidane though he is not in the party.

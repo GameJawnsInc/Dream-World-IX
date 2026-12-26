@@ -333,8 +333,8 @@ stories keep their places in the save. Levels, items and gil stay as they are to
 it as something to do first, or in a save of its own. In a hub with [own things for each story](#own-things-for-each-story)
 everybody begins it with those of a New Game.
 
-It has not been played from a hub yet. The kit's story trace has shown that a New Game goes on properly from a warp into that
-room.
+The test harness has begun it from a hub, up to its first line. The kit's story trace has shown that a New Game goes on
+properly from a warp into that room.
 
 ## The way home
 
@@ -387,8 +387,8 @@ campaign = "town"
 own_things = true
 ```
 
-In the Workspace, right-click the hub ▸ **Own things for each story…**. **Nobody has tried it in the game yet**, so it is off
-unless you ask for it.
+In the Workspace, right-click the hub ▸ **Own things for each story…**. It is off unless you ask for it. The test harness has
+played it in the game with two short stories. **Nobody has tried it with a save from late in the game yet.**
 
 - **A story begins with what a New Game has:** 500 gil, a New Game's bag, and its people at level 1 in their first gear. Then its
   first room gives what its `[[on_entry]]` says, as in a New Game that starts there. For another bag or other gear, write
