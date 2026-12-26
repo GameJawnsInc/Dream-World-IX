@@ -642,13 +642,9 @@ def _getstarted_primary_ix(steps) -> int:
     return next((i for i, s in enumerate(steps) if not s[2]), -1)
 
 
-def _render_journey_toml(*, hub_name, hub_id, borrow_bg, jid, jname, kind="bare", entry=4100,
-                         scenario=None, campaigns=None) -> str:
-    """Render a New-Journey journeys.toml from the dialog's choices. ``kind='bare'`` -> a COMPLETE,
-    ready-to-build file (the hub warps to one field). ``kind='multi'`` -> the hub + first journey filled in,
-    with a placeholder entry + a commented links/seed block (those need member names from forked campaigns).
-    Always loads (the schema is valid); a multi template's missing campaign folders surface as a helpful
-    'fork the campaigns first' note in the overview/lint -- onboarding, not a crash."""
+def _render_journey_toml(*, hub_name, hub_id, borrow_bg, jid, jname, entry=4100, scenario=None) -> str:
+    """The journeys.toml of a Bare hub: COMPLETE, ready to build, and its one row warps into a field that is installed
+    already. (A hub with stories is a room of its own: :func:`ff9mapkit.journey.new_hub`.)"""
     from .. import hub as _hub
     L = ["# A [[journey]] row = one story that the hub selects + warps into. The hub is a small BG-borrow",
          "# field that shows a menu; each story sets its starting state and warps in. docs/JOURNEYS_OLDER.md.",
@@ -660,28 +656,10 @@ def _render_journey_toml(*, hub_name, hub_id, borrow_bg, jid, jname, kind="bare"
          "",
          "[[journey]]",
          f'id = "{_toml_str(jid)}"           # a stable slug -- the hub-choice key (A-Z, 0-9, _)',
-         f'name = "{_toml_str(jname)}"       # the label shown on the hub menu']
-    if kind == "bare":
-        L.append(f"entry = {int(entry)}              # the field id the hub warps straight into")
-        if scenario is not None:
-            L.append(f"set_scenario = {int(scenario)}        # seed this story beat before warping in")
-    else:
-        folders = [f for f in (campaigns or []) if f] or ["campaign_folder"]
-        clist = ", ".join(f'"{_toml_str(f)}"' for f in folders)
-        L += [f"campaigns = [{clist}]   # campaign FOLDERS beside this file (fork them first: import-chain)",
-              f'entry = {{ campaign = "{_toml_str(folders[0])}", field = "ENTRY_MEMBER" }}   '
-              "# CHANGE: the member you start in",
-              "",
-              "# Cross-campaign warps AUTO-WIRE at deploy from the real .eb seams -- no [[journey.link]] needed.",
-              "# Add a row ONLY to OVERRIDE one (a custom connection the game lacks); else leave this out:",
-              "# [[journey.link]]",
-              f'# from = {{ campaign = "{_toml_str(folders[0])}", field = "BOUNDARY_MEMBER" }}',
-              '# to = { campaign = "NEXT_FOLDER", field = "ARRIVAL_MEMBER", entrance = 0 }',
-              "",
-              "# The New-Game starting state (the story_flags capstone). Uncomment + edit:",
-              "# [journey.seed]",
-              "# scenario = 2600",
-              '# party = ["Zidane", "Vivi"]']
+         f'name = "{_toml_str(jname)}"       # the label shown on the hub menu',
+         f"entry = {int(entry)}              # the field id the hub warps straight into"]
+    if scenario is not None:
+        L.append(f"set_scenario = {int(scenario)}        # seed this story beat before warping in")
     return "\n".join(L) + "\n"
 
 
@@ -4295,14 +4273,11 @@ class Workspace(QMainWindow):
                                  "fork-a-region-at-a-time loop. Allocates a disjoint id band; links auto-wire at deploy.")
             addregion.clicked.connect(self.on_add_region_to_arc)
             addrow.addWidget(addregion)
-            waiting = self._needs_reconcile()          # the ENTRY_MEMBER placeholder remains
-            if waiting or not all(self._no_fork(r) for r in rooms.values()):
+            if self._needs_reconcile():                # an older file: the ENTRY_MEMBER placeholder remains
                 fillb = QPushButton("Fill entry from forks")
-                fillb.setToolTip("STEP 2: fill the ENTRY member from the forked entry campaign + clear the obsolete "
-                                 "link templates. Cross-campaign warps AUTO-WIRE at deploy from the real .eb seams "
-                                 "-- no link rows to fill. Run after Fork all. Idempotent.")
-                if waiting:
-                    fillb.setObjectName("accent")
+                fillb.setToolTip("This file is from an older kit. Once the first campaign is forked, this writes the room "
+                                 "that the story starts in into its row, and takes out what a deploy needs no more.")
+                fillb.setObjectName("accent")
                 fillb.clicked.connect(self.on_reconcile_journey)
                 addrow.addWidget(fillb)
         addrow.addStretch(1)
@@ -4611,7 +4586,8 @@ class Workspace(QMainWindow):
         pf = self._fork_cmds[key]
         if self.run_job(self._fork_argv(key), cwd=KIT, subject=f"Fork {key} (import-chain {pf.seed})",
                         ok_headline=f"Forked {key} → {self.manifest.root / key}",
-                        ok_next="The arc folder exists now; the check sees it. Fill the entry (links auto-wire).",
+                        ok_next="The campaign is there now, and the check sees it. The game's own warps between the "
+                                "campaigns connect themselves at the deploy.",
                         fail_hint="import-chain needs UnityPy + your FF9 install. See the Output panel.",
                         on_finished=lambda code: self._after_fork()):
             self._mark_fork_running(key)           # immediate 'Forking…' feedback (the job streams to Output)
@@ -5033,6 +5009,22 @@ class Workspace(QMainWindow):
         then = _moved([j.id for j in self.manifest.journeys], jid, step)
         if then:
             self._change_hub(lambda path: rearrange.order_stories(path, then), "Moved {} " + ("up" if step < 0 else "down"), jid)
+
+    def _things_offer(self) -> list:
+        """The menu's entry for :meth:`on_own_things`, for a hub whose stories can keep something."""
+        if not any(j.card is not None for j in self.manifest.journeys):
+            return []
+        on = self.manifest.hub.get("own_things") is True
+        return [("One set of things for all stories…" if on else "Own things for each story…", lambda: self.on_own_things(not on))]
+
+    def on_own_things(self, on):
+        """Let every story of the open hub keep its own levels, gear, items and gil, or have one set for all again."""
+        ask = ("Give each story its own levels, gear, items and gil?" if on else
+               "Have one set of levels, gear, items and gil for all stories again?")
+        if self._make_change(self.journey_root, lambda path: rearrange.own_things(path, on), ask=ask) is not None:
+            self._reopen_journey()
+            self.statusBar().showMessage("Each story has its own things now. Deploy the hub's room to put it into the game" if on
+                                         else "All stories have one set of things again. Deploy the hub's room to put it into the game")
 
     def on_rename_story(self, jid):
         was = next(j.name for j in self.manifest.journeys if j.id == jid)
@@ -5486,7 +5478,7 @@ class Workspace(QMainWindow):
     # ---- grow a multi-campaign arc: add an FF9 region (refarc.append_region_to_arc) ----
     def _has_multi_arc(self) -> bool:
         """True iff the open manifest has a multi-campaign journey (``campaigns = [...]``) -- the gate for
-        'Add region to arc' + 'Fill entry from forks'."""
+        'Add region to arc'."""
         return self.manifest is not None and any(j.campaigns for j in self.manifest.journeys)
 
     def _pick_regions(self, *, title="Add region to arc", exclude=None):
@@ -5507,8 +5499,8 @@ class Workspace(QMainWindow):
         dlg.setWindowTitle(title)
         lay = QVBoxLayout(dlg)
         intro = QLabel(f"<b>{html.escape(arcset.title)}</b> — check the FF9 region(s) to add to the arc, in story "
-                       "order. Each becomes its own forked campaign with a disjoint id band + flag window; the "
-                       "entry is filled by 'Fill entry from forks' after you fork it; the links auto-wire at deploy.")
+                       "order. Each becomes its own forked campaign with a disjoint id band + flag window. The game's "
+                       "own warps between them connect themselves at the deploy.")
         intro.setWordWrap(True)
         intro.setTextFormat(Qt.TextFormat.RichText)
         intro.setProperty("role", "muted")
@@ -5597,7 +5589,7 @@ class Workspace(QMainWindow):
             self.output.appendPlainText(f"Add region to {into.name or into.id}:\n  " + "\n  ".join(log))
             self._reopen_journey(into.id)                # re-lint + re-list (now owns Problems)
             self.statusBar().showMessage(f"Added {len(added)} region(s): {', '.join(added)} — fork them "
-                                         "(Fork panel), then 'Fill entry from forks'")
+                                         "(Fork panel), then deploy again")
             return True
         except (ValueError, tomllib.TOMLDecodeError, OSError) as e:
             self._show_problems(fb.Verdict(fb.ERROR, "Couldn't add the region"),
@@ -5605,9 +5597,9 @@ class Workspace(QMainWindow):
             return False
 
     def _needs_reconcile(self) -> bool:
-        """True iff the open manifest has a multi-campaign journey still carrying STEP-2 placeholders
-        (``ENTRY_MEMBER`` / ``BOUNDARY_MEMBER`` / ``ARRIVAL_MEMBER``) -- the signal to offer 'Fill entry &
-        links from forks'. Cheap text check (no resolution)."""
+        """True iff the open manifest has a multi-campaign journey still carrying the placeholders of an older kit's
+        scaffold (``ENTRY_MEMBER`` / ``BOUNDARY_MEMBER`` / ``ARRIVAL_MEMBER``) -- the signal to offer 'Fill entry from
+        forks'. Cheap text check (no resolution)."""
         if self.manifest is None or not self.journey_root:
             return False
         if not any(j.campaigns for j in self.manifest.journeys):
@@ -6079,11 +6071,15 @@ class Workspace(QMainWindow):
                 scenario = None
         if (dest / "journeys.toml").exists():
             raise _BadInput("dest", f"A journeys.toml already exists in {dest}. Choose another folder.")
-        own = self._own_story(dest, kind, campaigns)
+        if kind == "multi" and not campaigns:
+            raise _BadInput("campaigns", "Campaign folders is empty. Type the folders of the story's campaigns, or press "
+                                         "Pick FF9 regions….")
         try:
             if kind == "hub":
                 campaigns = [J.story_folders(dest, [f])[0] for f in campaigns or ()]
-            elif own:
+            elif kind == "multi" and len(set(campaigns)) < len(campaigns):
+                raise J.JourneyError(f"{next(f for f in campaigns if campaigns.count(f) > 1)!r} is named twice.")
+            elif self._own_story(dest, kind, campaigns):
                 campaigns = J.story_folders(dest, campaigns)
                 if words := self._protected_campaign_words(dest / campaigns[0] / "campaign.toml"):
                     raise _BadInput("campaigns", words)
@@ -6092,7 +6088,7 @@ class Workspace(QMainWindow):
         name = name or J.hub_name_for(dest, [[f] for f in campaigns or ()])
         if not typed_id:                               # None = no id left: "is empty. Type a field id..."
             hub_id = _custom_id_box(self._free_for_hub(name, dest), box="hub_id", what="Hub field id")
-        if kind == "hub" or own:                       # its hub is a room of the author's, in a folder of its own
+        if kind != "bare":                             # its hub is a room of the author's, in a folder of its own
             try:
                 there = self._home_hub(name, hub_id, borrow_bg).taken(dest)
             except H.HubError as e:
@@ -6105,13 +6101,13 @@ class Workspace(QMainWindow):
 
     def _new_journey(self, name, dest, *, kind="bare", hub_id=None, borrow_bg="N11_HUT", jid="intro",
                      jname="Intro", entry=4100, scenario=None, campaigns=None):
-        """Write a journeys.toml from the New-Journey choices + open it. ``kind='bare'`` = a complete file;
-        ``kind='hub'`` = a hub with a story for each of the ``campaigns``; ``kind='multi'`` = one story of campaigns that
-        are there, else hub + first journey filled in, links/seed left to fill (a hub of stories is a room, with a file of
-        its own beside it: :func:`ff9mapkit.journey.new_hub`); ``kind='refarc'`` = the FF9
-        reference-arc scaffold (the disc-1 story spine as a chained journey + the per-arc import-chain fork
-        playbook, via `refarc`). Returns the path. Raises ValueError (a :class:`_BadInput`) on a value it
-        cannot use -- an empty name, a bad id, an existing manifest -- checked by :meth:`_plan_new_journey`."""
+        """Write a journeys.toml from the New Hub choices + open it. ``kind='bare'`` = a menu that warps into one installed
+        field; ``kind='hub'`` = a hub with a story for each of the ``campaigns``; ``kind='multi'`` = a hub with one story that
+        goes through all of them; ``kind='refarc'`` = the same through FF9's disc 1. FF9's own regions get a playbook of the
+        ``import-chain`` commands that fork them (:func:`ff9mapkit.refarc.arc_hub`). Every hub but the bare one is a room,
+        with a file of its own beside it (:func:`ff9mapkit.journey.new_hub`). Returns the path. Raises ValueError (a
+        :class:`_BadInput`) on a value it cannot use -- an empty name, a bad id, an existing manifest -- checked by
+        :meth:`_plan_new_journey`."""
         p = self._plan_new_journey(name, dest, kind=kind, hub_id=hub_id, borrow_bg=borrow_bg, jid=jid,
                                    jname=jname, entry=entry, scenario=scenario, campaigns=campaigns)
         name, dest, hub_id, entry, scenario = p["name"], p["dest"], p["hub_id"], p["entry"], p["scenario"]
@@ -6119,49 +6115,48 @@ class Workspace(QMainWindow):
         jpath = dest / "journeys.toml"
         dest.mkdir(parents=True, exist_ok=True)
         from .. import refarc as RA
-        # the generic N11_HUT placeholder OR the Mognet bg -> use refarc's full Mognet-Central default
-        # (borrow_bg + area + borrow_field, so `deploy_journey --apply` auto-extracts the camera); a truly
-        # custom borrow_bg is passed through (just the bg + a commented borrow_field hint).
-        bg = (borrow_bg or "").strip()
-        use = None if bg in ("", "N11_HUT", RA.HUB_BORROW_BG) else bg
-        text = None
-        if kind == "refarc":
-            text = RA.render_arc_journey_toml(RA.load_reference_arcs(), hub_name=name, hub_id=hub_id, borrow_bg=use)
+        # what the boxes said about the story, unless they still say "intro": its id here, its name on its card
+        called = {"story_id": "" if (jid or "").strip().lower() == "intro" else (jid or "").strip(),
+                  "story_name": "" if (jname or "").strip().lower() == "intro" else (jname or "").strip()}
+        if kind == "bare":
+            jpath.write_text(_render_journey_toml(hub_name=name, hub_id=hub_id, borrow_bg=borrow_bg or "N11_HUT",
+                                                  jid=jid or "intro", jname=jname or "Intro", entry=entry, scenario=scenario),
+                             encoding="utf-8", newline="\n")
         elif kind == "hub":
             self._home_hub(name, hub_id, borrow_bg, [{"campaigns": [f]} for f in campaigns], root=dest).write(dest)
-        elif self._own_story(dest, kind, campaigns):
-            # what the boxes said about the journey, unless they still say "intro": its id here, its name on its card
-            jid, jname = ("" if (s or "").strip().lower() == "intro" else (s or "").strip() for s in (jid, jname))
-            self._home_hub(name, hub_id, borrow_bg, [{"campaigns": campaigns, "id": jid}], root=dest).write(dest)
-            if jname:
-                first = dest / campaigns[0] / "campaign.toml"
+        elif kind == "refarc" or self._all_catalog_regions(campaigns):
+            arcs = RA.load_reference_arcs()
+            if kind != "refarc":
+                bykey = {a.key: a for a in RA.load_region_catalog().arcs}
+                arcs = RA.ReferenceArcSet(title="FF9 region arc", arcs=[bykey[c] for c in campaigns])
+            RA.arc_hub(arcs, hub_name=name, hub_id=hub_id, borrow_bg=self._hub_art(borrow_bg),
+                       **{k: v for k, v in {"story_id": "ff9_arc", **called}.items() if v}).write(dest)
+        else:
+            first, named = dest / campaigns[0] / "campaign.toml", called["story_name"]
+            row = {"campaigns": campaigns, "id": called["story_id"]}
+            if named and not first.is_file():           # there is no card yet to keep the name
+                row["note"] = [f"Its name in the menu comes from {campaigns[0]}/campaign.toml. Write it on the card there,",
+                               f"once that campaign is made:  [journey]  name = {tomltext.fmt(named)}"]
+            self._home_hub(name, hub_id, borrow_bg, [row], root=dest).write(dest)
+            if named and first.is_file():
                 was = C.load_campaign(first)
                 self._write_toml(first, C.set_start(tomltext.read(first), room=was.entry_name, entrance=was.entry_entrance,
-                                                    card={"name": jname}, folder=first.parent))
-        elif kind == "multi" and campaigns and self._all_catalog_regions(campaigns):
-            # the campaign names are all FF9 catalog regions -> render the FAITHFUL multi-campaign arc (the fork
-            # PLAYBOOK + entry/link templates), so the Fork panel can fork each and reconcile wires the seams.
-            bykey = {a.key: a for a in RA.load_region_catalog().arcs}
-            picked = RA.ReferenceArcSet(title=(jname or "FF9 region arc"), arcs=[bykey[c] for c in campaigns])
-            text = RA.render_arc_journey_toml(picked, hub_name=name, hub_id=hub_id,
-                                              journey_id=(jid or "ff9_arc"), journey_name=(jname or None), borrow_bg=use)
-        else:
-            text = _render_journey_toml(hub_name=name, hub_id=hub_id, borrow_bg=borrow_bg or "N11_HUT",
-                                        jid=jid or "intro", jname=jname or "Intro", kind=kind,
-                                        entry=entry, scenario=scenario, campaigns=campaigns)
-        if text is not None:
-            jpath.write_text(text, encoding="utf-8", newline="\n")
+                                                    card={"name": named}, folder=first.parent))
         self._last_new_dir = str(dest)
         self.open_journey(jpath)
         return jpath
 
     @staticmethod
-    def _home_hub(name, hub_id, borrow_bg, journeys=(), root=None):
-        """The files of a hub for stories (:func:`ff9mapkit.journey.new_hub`). Nothing typed for its art, or the Bare
-        kind's placeholder: it looks like Mognet Central."""
-        from .. import journey as J
+    def _hub_art(borrow_bg) -> "str | None":
+        """The picture that a hub borrows. Nothing typed, or the Bare kind's placeholder: None, which is Mognet Central."""
         bg = (borrow_bg or "").strip()
-        return J.new_hub(hub_name=name, hub_id=hub_id, borrow_bg=None if bg == "N11_HUT" else bg, journeys=journeys, root=root)
+        return None if bg in ("", "N11_HUT") else bg
+
+    @classmethod
+    def _home_hub(cls, name, hub_id, borrow_bg, journeys=(), root=None):
+        """The files of a hub for stories (:func:`ff9mapkit.journey.new_hub`)."""
+        from .. import journey as J
+        return J.new_hub(hub_name=name, hub_id=hub_id, borrow_bg=cls._hub_art(borrow_bg), journeys=journeys, root=root)
 
     def _own_story(self, dest, kind, campaigns) -> bool:
         """Whether a multi-campaign arc is one story of the author's own: every campaign it names is there already, and
@@ -6310,8 +6305,8 @@ class Workspace(QMainWindow):
             0: "A <b>complete</b>, ready-to-build journeys.toml — the hub menu warps straight to your entry field.",
             1: "A faithful multi-campaign arc (New Game plays straight through). <b>Pick FF9 regions…</b> for the "
                "fork playbook (each region forks into its own id band; <b>Add region to arc…</b> grows it later), "
-               "or type folders you forked yourself. Fork the campaigns, then 'Fill entry from forks'. "
-               "Campaigns that are there already become one story, which begins in the first of them.",
+               "or type the folders of campaigns, there already or still to make. "
+               "The story begins in the first of them.",
             2: "New Game lands in the hub, and one save holds every story: the player can leave one, play another, and "
                "go on with the first where it was. <b>Add story…</b> adds more stories later, and fields that are "
                "installed already. The hub is a room of its own, and it looks like <b>Mognet Central</b> until you "
@@ -7555,7 +7550,10 @@ class Workspace(QMainWindow):
                                 self._muted("double-click (or Enter) opens it too")])
         from .homedialog import OFFERS
         what, n = self._home_offer(), len(self.manifest.journeys)
+        own = "each story has its own" if self.manifest.hub.get("own_things") is True else "one set for all stories"
         return "<br>".join([f"{n} {'story' if n == 1 else 'stories'}",
+                            *([f"levels, gear, items and gil: {own}{self._muted(' · ')}{self._link('ownthings', 'Change…')}"]
+                              if self._things_offer() else []),
                             *([self._link("hubroom", self._hub_room_words())] if self.manifest.hub_room is not None else []),
                             *([self._link("makehome", OFFERS[what][0])] if what else []),
                             self._muted("Check says whether their rooms, flags and ids fit together")])
@@ -8537,7 +8535,8 @@ class Workspace(QMainWindow):
             cmds.insert(2, ("Add story to hub…", "command", self.on_add_journey_row))
             if any(j.campaigns for j in self.manifest.journeys):
                 cmds.insert(3, ("Add region to arc…", "command", self.on_add_region_to_arc))
-                cmds.insert(4, ("Fill entry from forks…", "command", self.on_reconcile_journey))
+                if self._needs_reconcile():
+                    cmds.insert(4, ("Fill entry from forks…", "command", self.on_reconcile_journey))
         for e in prefs.recent():                       # 'Reopen X' rows -- the same list as Home's Recent;
             # no answer in hand here, so _open_recent asks a worker and opens (or prunes) when it lands
             cmds.append((f"Reopen {self._recent_display(e)} — {e['kind']} · {_snip(e['path'], 48)}",
@@ -10750,6 +10749,7 @@ class Workspace(QMainWindow):
                 what = self._home_offer()
                 if what:
                     acts.append((OFFERS[what][0], self.on_make_home))
+                acts += self._things_offer()
                 acts += self._numbers_offer(self.journey_root)
                 acts += [(f"Put back {j.name}", lambda j=j.id: self.on_put_back_story(j)) for j in self.manifest.removed]
             if self._has_multi_arc():                            # a multi-campaign arc -> grow it region-by-region
@@ -12543,6 +12543,8 @@ class Workspace(QMainWindow):
             self._open_hub_of_room()
         elif href == "makehome":
             self.on_make_home()
+        elif href == "ownthings":
+            self._things_offer()[0][1]()
         elif href.startswith("putback:"):
             self.on_put_back_room(href[len("putback:"):])
         elif href.startswith("concept:"):
@@ -16909,8 +16911,8 @@ def _smoke(win):
     plabels = [e[0] for e in win._command_index()]
     assert {"New Field…", "New Campaign…", "Add field to campaign…"} <= set(plabels), plabels
     _newcamp_members = len(win.plan.members)               # captured for the summary (journey mode clears win.plan)
-    # New Hub -- BARE = a COMPLETE ready file (hub warps to one field); MULTI = hub + journey with the
-    # entry/links/seed left to fill in. Both open into journey mode; the dialog's choices become real values.
+    # New Hub -- BARE = a COMPLETE ready file (hub warps to one field); MULTI = a hub with one story of campaigns, here
+    # before they are made. Both open into journey mode; the dialog's choices become real values.
     jbare = win._new_journey("My Hub", d / "jnew", kind="bare", hub_id=4600, entry=4100)
     assert jbare.exists() and win.manifest is not None and win.journey_name == "My_Hub"  # hub name -> EVT/FBG token
     bt = jbare.read_text(encoding="utf-8")
@@ -16918,8 +16920,7 @@ def _smoke(win):
     jmulti = win._new_journey("Arc Hub", d / "jmulti", kind="multi", campaigns=["dali", "outside"])
     assert jmulti.exists() and win.manifest is not None and win.journey_name == "Arc_Hub"  # hub name -> token
     mt = jmulti.read_text(encoding="utf-8")
-    assert 'campaigns = ["dali", "outside"]' in mt and 'campaign = "dali"' in mt, mt
-    assert "[[journey.link]]" in mt and "import-chain" in mt, "the multi file shows the links + the fork-first step"
+    assert 'campaigns = ["dali", "outside"]' in mt and "entry =" not in mt and win.manifest.hub_room.is_file(), mt
     # FF9 REFERENCE ARC -- scaffolds the disc-1 story spine as a chained journey + the per-arc fork playbook
     jref = win._new_journey("FF9 Disc 1", d / "jref", kind="refarc")
     assert jref.exists() and win.manifest is not None, "the reference-arc journey opened in journey mode"
@@ -17269,9 +17270,8 @@ def _smoke(win):
         _health.find_game, _prov.templates_present, prefs.recent = _orig_state
     win._refresh_home_status()                                       # back to the smoke's stubbed state
 
-    # RECONCILE (STEP 2): a reference-arc scaffold's ENTRY_MEMBER + link placeholders fill from the forked
+    # RECONCILE: an OLDER reference-arc scaffold's ENTRY_MEMBER + link placeholders fill from the forked
     # campaigns beside it -- camp_a/A2 has a scripted Field() seam to 200 (== camp_b/B1's source) -> PRECISE.
-    from .. import refarc as _RA
     rdir = Path(tempfile.mkdtemp())
     for key, ent, mem, sm in (("camp_a", "A1", [("A1", 100, 6000), ("A2", 101, 6001)], [("A2", 200, "scripted")]),
                               ("camp_b", "B1", [("B1", 200, 6100)], [])):
@@ -17287,9 +17287,11 @@ def _smoke(win):
             (rdir / key / nm).mkdir(parents=True, exist_ok=True)
             (rdir / key / nm / f"{nm}.field.toml").write_text(
                 f'[field]\nid = {dict((m[0], m[2]) for m in mem)[nm]}\nname = "{nm}"\narea = 11\n', encoding="utf-8")
-    aset = _RA.ReferenceArcSet(title="Recon", arcs=[_RA.ReferenceArc(key="camp_a", name="A", seed=100, beat=0),
-                                                    _RA.ReferenceArc(key="camp_b", name="B", seed=200)])
-    (rdir / "journeys.toml").write_text(_RA.render_arc_journey_toml(aset), encoding="utf-8", newline="\n")
+    (rdir / "journeys.toml").write_text(
+        '[hub]\nname = "Recon"\nid = 4600\nborrow_bg = "N11_HUT"\n\n[[journey]]\nid = "recon"\nname = "Recon"\n'
+        'campaigns = ["camp_a", "camp_b"]\nentry = { campaign = "camp_a", field = "ENTRY_MEMBER" }\n\n'
+        '# [[journey.link]]\n# from = { campaign = "camp_a", field = "BOUNDARY_MEMBER" }\n'
+        '# to = { campaign = "camp_b", field = "ARRIVAL_MEMBER", entrance = 0 }\n', encoding="utf-8", newline="\n")
     assert win.open_journey(rdir / "journeys.toml")
     assert win._needs_reconcile(), "the scaffold still has ENTRY_MEMBER/link placeholders"
     assert win._reconcile_journey() is True, "reconcile filled the placeholders"

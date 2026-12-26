@@ -1,0 +1,21 @@
+format = 2
+
+[campaign]
+name            = "Hall of two stories"
+mod_folder      = "FF9CustomMap-test_things_hall"
+id_base         = 31090
+flags_per_field = 16
+entry_field     = "TH_HALL"
+entry_entrance  = 0
+
+[[seam]]                               # the door out: into the test room of ../own-things, which is no part of this hub
+from = "TH_HALL"
+to_real = 31070
+
+[[field]]
+name = "TH_HALL"
+source = 0
+id = 31090
+mode = "editable"
+toml = "TH_HALL/th_hall.field.toml"
+flags = 12368

@@ -74,6 +74,8 @@ the field-70 override. What to know before you touch one (schema: `ff9mapkit/doc
 - **`original_game = true`** in a `[journey_menu]` or on a `[[choice]]` row starts the original game. Never a bare `warp = 50`.
 - **A story of `--verbatim` rooms starts anew at every pick** (`resume = false`): it runs on the game's own
   flags, and a save has one set of them.
+- **Own levels, gear, items and gil for each story**: `[hub] own_things = true` (`ff9mapkit/things.py`). Off by default and NOT
+  proven in the game: don't switch it on for the owner's hubs before `play_hub.py --only things` and `--only own` are right there.
 - The save record is `ff9mapkit/home.py`; `tests/_playthrough.py` plays whole hubs without the game. In
   the game it is NOT proven yet: `py studies/story-hub/play_hub.py --deploy` plays the owner's hub there and writes a report.
 - **The older form still works:** a row with an `entry` (select -> seed -> warp, from the start each time)
@@ -103,9 +105,11 @@ in `JOURNEYS.md`.
 
 ## reference-arcs (a plan)
 
-`reference-arcs` scaffolds FF9's real story arcs (`data/reference_arcs.toml`, the disc-1 spine)
-into a chained `journeys.toml` + a per-arc `import-chain` fork playbook. It is a PLAN, not a
-one-click rebuild: fork each arc, reconcile entry/links, deploy, playtest.
+`reference-arcs --emit` scaffolds FF9's real story arcs (`data/reference_arcs.toml`, the disc-1 spine)
+as a hub with one story + a per-arc `import-chain` fork playbook. It is a PLAN, not a one-click rebuild:
+fork each arc, deploy, playtest. Nothing is filled in by hand: the first fork command writes the story's card
+(`--story-name`), and the arcs' warps connect at the deploy. `--reconcile` is only for files with `ENTRY_MEMBER`,
+from kit 1.0.0b24 and before.
 
 ## New-Game entry + the re-wire trap
 

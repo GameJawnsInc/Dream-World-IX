@@ -148,7 +148,8 @@ Go back to the hub, with a double-click on its row at the top of the tree. Then,
 4. Pick the story once more. It now offers *Continue* and *Start over*. *Continue* takes you to the room you left.
 
 Everything the hub knows is in the save file, so it is still there after a load. *Start over* begins the story again, and
-S4's chest is closed again. Items, gil and levels belong to the whole save, so the first Potion stays with the player.
+S4's chest is closed again. Items, gil and levels belong to the whole save, so the first Potion stays with the player. The hub can
+also keep [a set for each story](../JOURNEYS.md#own-things-for-each-story).
 
 ## 5. Make the room yours
 

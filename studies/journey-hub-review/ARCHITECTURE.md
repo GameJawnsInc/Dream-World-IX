@@ -298,10 +298,12 @@ place for a start. Older forms on a page of their own.
 - **[JOURNEYS.md](../../ff9mapkit/docs/JOURNEYS.md) is a third shorter.** The older and generated forms have
   [a page of their own](../../ff9mapkit/docs/JOURNEYS_OLDER.md).
 - **The card is the place for a start:** everything new gets one, and `lint-journey` and the hub's page say how to move an older
-  row's onto it. A row still says it in two cases: for a room that is installed already, which has no campaign, and in the file
-  that `reference-arcs` writes before its campaigns exist.
-- **Left:** that file could use cards too, for a campaign names its first room itself. The pictures in the tutorials still show
-  the old button names, and `docsite/shots.py` can only take new ones on Windows.
+  row's onto it. A row still says it in one case: for a room that is installed already, which has no campaign.
+- **The starting file for FF9's own story has a card too** (`reference-arcs --emit`, and *One story* with regions of the game):
+  the first fork command writes it, `import-chain --story-name`. There is nothing left to fill in after the forks, and the hub
+  is a room. Files from before keep `--reconcile` and **Fill entry from forks**.
+- **Left:** the pictures in the tutorials still show the old button names, and `docsite/shots.py` can only take new ones on
+  Windows.
 
 ## What holds
 
@@ -330,7 +332,8 @@ A second agent, which did not see my notes, found the same causes and preferred 
 
 **I would do both, each for what it is good at.** Written numbers for story flags: they need no second file, and only they
 survive an update. Trading for what can't be divided: levels, gear, items, gil, and a slice's own set of the game's flags.
-That part waits for the [test room](../own-things/README.md).
+Levels, gear, items and gil are built that way now: `own_things = true` in the `[hub]`, off until the
+[test room](../own-things/README.md) is right in the game. A slice's set of the game's flags is not.
 
 ## The order I would take
 
@@ -356,8 +359,12 @@ That part waits for the [test room](../own-things/README.md).
    from late in the game, forked slices, two stories with battles, songs or models of their own (part 3), and an update of a
    story under an old save (parts 1, 2 and 4). No old folders were in the game, so the deploy had none to name.
 6. **What the hub can't do, and the silent mistakes** (parts 5 and 6). *Done.*
-7. **Words, one folder, a shorter guide** (part 7). *Done, but for the file that `reference-arcs` writes and the pictures.*
-8. **Levels, gear, items and gil for each story**, once the test room holds.
+7. **Words, one folder, a shorter guide** (part 7). *Done, but for the pictures.*
+8. **Levels, gear, items and gil for each story.** *Built, off by default, and not proven in the game:*
+   [what a hub does](../own-things/README.md#what-the-hub-does-with-it). It was to wait for the test room, and what waits now is
+   switching it on. First `play_hub.py --deploy --only things`, then `--only own` for the
+   [hall of two stories](../test-things/README.md). On the stand-in both are right, and each
+   of the 8 faults put in on purpose is found.
 
 ## To repeat it
 

@@ -52,7 +52,15 @@ end of a story, and the original game's row. Nobody has played the rest yet.
   Hub…**, **Add journey…** is **Add story…**, and **Deploy journey to game** is **Deploy hub to game**. The names of files, keys
   and commands stay: `journeys.toml`, `[[journey]]`, `deploy-journey`.
 - **`lint-journey` says when a row still has the start of its story**, and how to move it onto the card in the campaign.
+- **A story through regions of the original game needs nothing filled in any more.** `reference-arcs --emit`, and **New Hub…** ▸
+  *One story* with **Pick FF9 regions…**, write a hub that is a room, and one story. The first fork writes the story's card, with
+  the name you typed (`import-chain --story-name` and `--scenario`), and it starts in that region's first field. **Fill entry
+  from forks** and `--reconcile` are only for files from before.
 - **[Older and generated hubs](docs/JOURNEYS_OLDER.md) have a guide of their own**, so the one about the hub is a third shorter.
+- **Each story can have its own levels, gear, items and gil**, with `own_things = true` under `[hub]`, or **Own things for each
+  story…** on the hub in the Workspace. A story begins with those of a New Game, then its first room gives what it has. The player
+  gets a story's things when they pick it, and their own back at a door out of the hub
+  ([more](docs/JOURNEYS.md#own-things-for-each-story)). Off unless you ask for it, because nobody has tried it in the game yet.
 - **`lint-journey` says what used to go wrong without a word:** a story that no menu offers, a row, a person or a door behind
   a shared flag that nothing sets, a door from the hub to a room that the deploy doesn't install, and rooms in which the
   player walks as Zidane though he is not in the party.

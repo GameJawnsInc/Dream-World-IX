@@ -24,7 +24,7 @@ import play_hub                                                                 
 from harness import Session                                                                        # noqa: E402
 
 HUB, TOWN = 4650, 31080
-ON_THE_WAY = {HUB, 31700, 31701, 31600, 31603, TOWN, 31081, 31082, 31083}
+ON_THE_WAY = {HUB, 31700, 31701, 31600, 31603, TOWN, 31081, 31082, 31083, 31090, 31091, 31092}
 KNOWN = {4: ("Lancer", "Reis's Wind"), 3: ("Minus Strike", "Cover")}
 ALL = [part for start in play_hub.starts_of("") for part in start]
 
@@ -40,9 +40,9 @@ def game(tmp_path_factory):
     mp.setattr(abilities, "_GLOBAL_NAMES", None)
     whole = build.build_mod
     mp.setattr(build, "build_mod", lambda projects, out, **kw: whole([p for p in projects if p.id in ON_THE_WAY], out, **kw))
-    manifest, town = journey.load_journeys(play_hub.JOURNEYS), journey.load_journeys(play_hub.TOWN / "journeys.toml")
+    manifest, *others = map(journey.load_journeys, (play_hub.JOURNEYS, *(d / "journeys.toml" for d in (play_hub.TOWN, play_hub.HALL))))
     mods = []
-    for n, step in enumerate(s for m in (manifest, town) for s in journey.build_deploy_plan(m).campaign_steps):
+    for n, step in enumerate(s for m in (manifest, *others) for s in journey.build_deploy_plan(m).campaign_steps):
         mods.append(root / f"FF9CustomMap-{n}")
         campaign.build_campaign(step.campaign_path, out=mods[-1], flag_base=step.flag_base, own_text_blocks=True,
                                 joined=step.joined)
@@ -90,7 +90,7 @@ def played(game, tmp_path, parts="", faults=(), begun=(), monkeypatch=None, only
     (root / "x64" / "Memoria.log").write_text("started\n", encoding="utf-8")
     world = play_hub.World()
     assert play_hub.in_the_way(root, world, only) == []
-    rooms = {r.id: r for r in world.rooms("")}
+    rooms = {r.id: r for r in [*world.rooms(""), *world.rooms("own")]}
     if parts:
         starts = [[p for p in start if p[0] in parts.split()] for start in play_hub.starts_of(only)]
         monkeypatch.setattr(play_hub, "starts_of", lambda only: [s for s in starts if s])
@@ -117,9 +117,9 @@ def found(report) -> set:
 # ---------------------------------------------------------------- a hub that works
 @pytest.mark.parametrize("parts, begun, checks", [
     ("1", (), 5), ("2 3", (), 15), ("4", BEGUN[:6], 8), ("5", BEGUN, 7), ("6 8", BEGUN, 8), ("7a 7b", BEGUN, 13),
-    ("A B", BEGUN, 9), ("T1", (), 4), ("T2 T3", (), 9), ("T4 T5", TALE, 5)])
+    ("A B", BEGUN, 9), ("T1", (), 4), ("T2 T3", (), 9), ("T4 T5", TALE, 5), ("O1 O2 O3 O4 O5 O6 O7", (), 19)])
 def test_a_hub_that_works(game, tmp_path, monkeypatch, parts, begun, checks):
-    report = played(game, tmp_path, parts, begun=begun, monkeypatch=monkeypatch)
+    report = played(game, tmp_path, parts, begun=begun, monkeypatch=monkeypatch, only="own" if "O" in parts else "")
     assert came(report) == {no: "RIGHT" for no in parts.split()} and report.right, report.text()
     assert sum(len(p["rows"]) for p in report.parts) == checks, [r["what"] for p in report.parts for r in p["rows"]]
     pictures = [k["picture"] for p in report.parts for k in p["looks"]]
@@ -127,11 +127,13 @@ def test_a_hub_that_works(game, tmp_path, monkeypatch, parts, begun, checks):
 
 
 def test_all_the_parts_are_played_and_none_twice(monkeypatch):
-    whole, hub, things, town = ([p for start in play_hub.starts_of(only) for p in start] for only in ("", "hub", "things", "town"))
+    whole, hub, things, town, own = ([p for start in play_hub.starts_of(only) for p in start]
+                                     for only in ("", "hub", "things", "town", "own"))
     assert sorted(whole) == sorted(hub + things + town) and [p[0] for p in hub] == "1 2 3 4 5 6 8 7a 7b".split()
     assert [p[0] for p in whole[-5:]] == ["T1", "T2", "T3", "T4", "T5"]              # nothing leads back from the original game
-    assert [len(play_hub.starts_of(only)) for only in ("", "hub", "things", "town")] == [4, 2, 2, 1]
-    assert all(callable(getattr(play_hub.HubTest, part)) for _no, _title, part, _needs in whole)
+    assert [len(play_hub.starts_of(only)) for only in ("", "hub", "things", "town", "own")] == [4, 2, 2, 1, 2]
+    assert all(callable(getattr(play_hub.HubTest, part)) for _no, _title, part, _needs in [*whole, *own])
+    assert not {p[0] for p in own} & {p[0] for p in whole}, "the hall is played only when it is asked for"
 
 
 def test_the_shrine_is_in_the_picture(game, tmp_path, monkeypatch):
@@ -202,10 +204,19 @@ def test_the_report_says_when_the_rooms_were_built(game):
     ("T4 T5", TALE, "late stale", {"Somebody who waited for the end of the tale is in the inn now",
                                    "What an earlier game left in the save is forgotten"}),
     ("T5", TALE, "astray", {"The original game begins, in field 50"}),
+    ("O1 O2 O3 O5", (), "untraded", {
+        "The north begins with the levels, gear, items and gil of a New Game", "Then its first room gives what it has for them",
+        "The south begins with the levels, gear, items and gil of a New Game",
+        "At the door out of the hub the player has their own things again"}),
+    ("O1 O2", (), "robs", {"The north begins with the levels, gear, items and gil of a New Game", "Whoever is not in it is as before"}),
+    ("O1 O2", (), "homesick", {"Then its first room gives what it has for them"}),
+    ("O1 O2 O3 O5", (), "open", {"At the door out of the hub the player has their own things again"}),
+    ("O1 O2 O3 O5 O6", (), "listless", {"The north still has the things that were left there",
+                                        "And the player gets their own at the door out"}),
     ("A B", BEGUN, "thief", {"After all of them the save holds what it held before",
                              "The save holds what it held before the test room"})])
 def test_a_fault_is_found(game, tmp_path, monkeypatch, parts, begun, faults, wrong):
-    report = played(game, tmp_path, parts, faults.split(), begun, monkeypatch)
+    report = played(game, tmp_path, parts, faults.split(), begun, monkeypatch, only="own" if "O" in parts else "")
     assert found(report) == wrong and not report.right, report.text()
     assert "WRONG" in came(report).values() and "NOT TRIED" not in came(report).values()
 
@@ -321,6 +332,10 @@ def test_the_command_plays_what_is_there_and_deploys_only_when_asked(command, ca
     command["deployed"].clear()
     play_hub.main(["--deploy", "--only", "hub"])
     assert [d[0] for d in command["deployed"]] == ["deploy_journey.py"] and command["played"][-1] == "hub"
+    command["deployed"].clear()
+    play_hub.main(["--deploy", "--only", "own"])                     # its door leads into the test room
+    room, hall = command["deployed"]
+    assert room == ["own_things.py"] and hall == ["deploy_journey.py", str(play_hub.HALL / "journeys.toml"), "--apply"]
 
 
 def test_the_command_stops_where_nothing_could_come_of_it(command, monkeypatch, capsys):

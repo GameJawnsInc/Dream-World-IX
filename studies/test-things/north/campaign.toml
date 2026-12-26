@@ -1,0 +1,21 @@
+format = 2
+
+[campaign]
+name            = "Test story: the north"
+mod_folder      = "FF9CustomMap-test_things_north"
+id_base         = 31091
+flags_per_field = 16
+entry_field     = "TH_NORTH"
+entry_entrance  = 0
+
+[journey]
+name = "The north"
+party = ["zidane", "steiner"]
+
+[[field]]
+name = "TH_NORTH"
+source = 0
+id = 31091
+mode = "editable"
+toml = "TH_NORTH/th_north.field.toml"
+flags = 12384

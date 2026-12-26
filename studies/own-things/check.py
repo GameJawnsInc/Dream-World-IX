@@ -4,8 +4,10 @@
 
 The kit builds the room, own_things.install() adds the trips, and the person's menu is played on random saves. What a command
 does to a save goes by the engine's rules as they were read (README.md, "What was read"). Every arrival is compared twice: by
-the script, which says it in its window, and here, from outside. Then the trips are broken on purpose in seven ways, one at a
+the script, which says it in its window, and here, from outside. Then the trips are broken on purpose in eight ways, one at a
 time, and the script has to notice each of them by itself. The exit code is 0 if everything is as it should be.
+
+The trips are those of the kit (ff9mapkit/things.py), so this checks what a hub with `own_things = true` does too.
 
 It needs neither the game nor its files. What it cannot show: that the engine does what was read, how long a trip takes in the
 game, and how the windows look.
@@ -25,7 +27,7 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import own_things as room                                                                           # noqa: E402
-from ff9mapkit import build, dialogue, items                                                        # noqa: E402
+from ff9mapkit import build, dialogue, items, things                                                # noqa: E402
 from ff9mapkit.eb import EbScript, disasm as D                                                      # noqa: E402
 from tests._ebengine import _ctrunc_div, _ctrunc_rem, _wrap26                                       # noqa: E402
 from tests._playthrough import _function, _window_text, stand_in                                    # noqa: E402
@@ -158,7 +160,8 @@ class World:
         return self.vars[name]
 
     def let_var(self, name, new):
-        self.vars[name] = int(bool(new)) if "Bit" in name else (new + 2 ** 15) % 2 ** 16 - 2 ** 15 if ".Int16" in name else new % 2 ** 16
+        half = 2 ** 23 if ".Int24" in name else 2 ** 15 if ".Int16" in name else 0
+        self.vars[name] = int(bool(new)) if "Bit" in name else (new + half) % (2 * half) - half if half else new % 2 ** 16
         return new
 
     def cell(self, number, at):
@@ -440,27 +443,29 @@ def lists_lost() -> None:
     say(w.things() == left, "a save whose lists are gone: going home changes nothing")
 
 
-def backwards(var, times, body, forwards=room.every) -> list:
+def backwards(var, times, body, forwards=things.every) -> list:
     """The people from the last to the first."""
     if var != room.WHO:
         return forwards(var, times, body)
-    n = next(room._count)
-    return [room.let(var, f"const({times - 1})"), room.label(f"again{n}"), room._stmt(f"{var} const(0) B_LT B_NOT"),
-            (room.JMP_IFNOT, f"done{n}"), *body, room.let(var, f"{var} const(1) B_MINUS"), (room.JMP, f"again{n}"), room.label(f"done{n}")]
+    n = next(things._count)
+    return [room.let(var, f"const({times - 1})"), things.label(f"again{n}"), things._stmt(f"{var} const(0) B_LT B_NOT"),
+            (things.JMP_IFNOT, f"done{n}"), *body, room.let(var, f"{var} const(1) B_MINUS"), (things.JMP, f"again{n}"),
+            things.label(f"done{n}")]
 
 
 def breaks() -> None:
     """Each piece of the trip left out or turned round: the script itself has to say what is wrong now."""
-    rounds, every = room.ROUNDS, room.every
-    for broken, kind, how in (("gear", "gear", "the gear stays on"), ("level", "levels", "the levels stay"),
-                              ("hp", "HP or MP", "HP and MP stay"), ("items", "items", "the bag stays"), ("gil", "gil", "the gil stays"),
+    rounds, every = room.ROUNDS, things.every
+    for broken, kind, how in (("gear", "gear", "nobody puts any gear on"), ("level", "levels", "the levels stay"),
+                              ("hp", "HP or MP", "HP and MP stay"), ("items", "items", "nothing comes into the bag"),
+                              ("drop", "items", "nothing goes out of the bag"), ("gil", "gil", "the gil stays"),
                               ("order", "levels", "the experience comes before the level"),
                               ("backwards", "HP or MP", "the people come in the other order")):
-        room.ROUNDS, room.every = 3, backwards if broken == "backwards" else every
+        room.ROUNDS, things.every = 3, backwards if broken == "backwards" else every
         try:
             talk = the_talk(room.install(SCRIPT, broken))
         finally:
-            room.ROUNDS, room.every = rounds, every
+            room.ROUNDS, things.every = rounds, every
         heard = Counter()
         for seed in range(200, 204):
             heard.update({k: n for k, n in a_save(seed, talk).talk(SIXTY).items() if k in KINDS})

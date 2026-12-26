@@ -68,6 +68,7 @@ from . import hometoml as _hometoml
 from . import hub as _hub
 from . import journeystart as _start
 from . import pack as _pack
+from . import things as _things
 from .content.startup import SCENARIO_MAX                     # noqa: F401 -- the app's dialogs read it from here
 from .flags import FIRST_SAFE_FLAG, KIT_STANDING_FLOOR, SAFE_CUSTOM_END, STORY_FINISHED, is_safe_custom
 from .flags import collect_flag_defs as _collect_flag_defs
@@ -967,7 +968,9 @@ class Home:
         self.absent = tuple(j.id for j in manifest.journeys if not all(f in plans for f in j.campaigns))
         hub = manifest.hub.get("id")
         self.hub = hub if isinstance(hub, int) and not isinstance(hub, bool) else None
-        self.words = {**_home.WORDS, **{k: str(v) for k, v in _words_of(manifest).items() if k in _home.WORDS}}
+        self.own_things = manifest.hub.get("own_things") is True
+        self.words = {**_home.WORDS, **(_home.OWN_WORDS if self.own_things else {}),
+                      **{k: str(v) for k, v in _words_of(manifest).items() if k in _home.WORDS}}
 
     @cached_property
     def windows(self) -> dict:
@@ -1080,7 +1083,18 @@ class Home:
     @cached_property
     def stories(self) -> tuple:
         """Every :class:`ff9mapkit.home.Story`, as the hub lists them."""
-        return tuple(_story(j, self.plans, self.flag_names) for j in self.rows)
+        stories = [_story(j, self.plans, self.flag_names) for j in self.rows]
+        if self.own_things:
+            stories = [replace(s, things=_things_of(j, self.plans, s)) for j, s in zip(self.rows, stories)]
+        return tuple(stories)
+
+    @cached_property
+    def inside(self) -> tuple:
+        """The field ids of the hub's own rooms and of the stories', as ranges (:attr:`ff9mapkit.home.Place.inside`)."""
+        town = self.plans.get(self._manifest.hub_campaign)
+        own = [m.new_id for m in town[0].members] if town else []
+        return _home.id_ranges([*own, *([] if self.hub is None else [self.hub]),
+                                *(i for s in self.stories for lo, hi in s.rooms for i in range(lo, hi + 1))])
 
     def story_of(self, j: Journey) -> _home.Story:
         """The one of row ``j``."""
@@ -1136,7 +1150,8 @@ class Home:
             return _home.Place(self.hub, self.stories, texts=self.words, others=self.others, absent=self.absent, wrong=wrong,
                                plain=plain, menu=tuple(j.id for j in self._manifest.journeys),
                                removed=tuple(j.id for j in self._manifest.removed),
-                               at_home=folder is not None and folder == self._manifest.hub_campaign)
+                               at_home=folder is not None and folder == self._manifest.hub_campaign,
+                               own_things=self.own_things, inside=self.inside if self.own_things else ())
         if wrong:                                        # else the story would be built as if it had no hub, or into the
             raise JourneyError(wrong)                    # place of another one
         story = self.story_of(j)
@@ -1201,6 +1216,50 @@ def _story(j: Journey, plans: dict, journey_flags=None) -> _home.Story:
         entry=next((m.new_id for m in plan.members if m.name == j.entry.field), 0), entrance=j.entrance,
         resume=j.card.resume if j.card.resume is not None else not copied, slice=copied,
         rooms=_home.id_ranges(m.new_id for f in j.campaigns for m in plans[f][0].members))
+
+
+def _things_of(j: Journey, plans: dict, story: _home.Story) -> "_things.Things":
+    """What the hub needs to know about the levels, gear, items and gil of a story that has its own. Its bag and its gear are
+    those of a New Game into it, with what its row or its first room says about that (``[journey.seed]`` ``inventory`` and
+    ``equipment``, ``[start_inventory]``, ``[[equipment]]``). A value that nothing can read is left out: the check names it."""
+    from .content import equipment as _equipment, inventory as _inventory
+    room = next((raw for _i, m, raw in _campaign._member_tomls(*plans[j.entry.campaign]) if m.name == j.entry.field), {})
+    blocks = {**{k: room[k] for k in ("start_inventory", "equipment") if room.get(k)}, **seed_to_field_blocks(j.seed)}
+    bag, gear = None, {}
+    try:
+        if "start_inventory" in blocks:
+            bag = {i: n for i, n in _inventory.inventory_rows(blocks["start_inventory"]["items"]) if i < _things.ITEMS}
+        for who, pieces in _equipment.equipment_rows(blocks.get("equipment", ())):
+            name = _equipment.SET_NAME[who].lower()          # (the second Marcus, Beatrix and Blank are nobody in a party)
+            gear.update({p: tuple(_things.NOTHING if i < 0 else i for i in pieces) for p in _people_in(name)})
+    except (ValueError, TypeError, KeyError, AttributeError):
+        pass
+    return _things.Things(_things.shelf_of(j.id), _things.cast_bits(cast_of(j, plans, story)), bag, gear)
+
+
+def cast_of(j: Journey, plans: dict, story: _home.Story) -> set:
+    """Who starts anew when story ``j`` begins, where every story has its own levels and gear: its party, and everybody whom
+    one of its rooms names, for that is who may join later. In a copy of the real game that is everybody."""
+    if story.slice:
+        return set(range(_things.PEOPLE))
+    return {*story.card.party, *(who for f in j.campaigns for _i, _m, raw in _campaign._member_tomls(*plans[f])
+                                 for who in _named_in(raw))}
+
+
+def _named_in(row) -> set:
+    """Everybody whom something in a room's tables takes into the party, or gives a level, gear or an ability."""
+    if isinstance(row, list):
+        return set().union(*map(_named_in, row))
+    if not isinstance(row, dict):
+        return set()
+    given = [who for key in ("levels", "equip", "learn") if isinstance(row.get(key), dict) for who in row[key]]
+    return _joining(row) | set(_people_in(given)) | set().union(*map(_named_in, row.values()))
+
+
+def _joining(row: dict) -> set:
+    """Whom one table of a room takes into the party."""
+    party = row.get("party")
+    return {*_people_in(row.get("party_add")), *_people_in(party.get("add") if isinstance(party, dict) else None)}
 
 
 def alone_place(plan: "_campaign.CampaignPlan", manifest_dir, room_id, near: "Home | None" = None) -> "_home.Place | None":
@@ -1682,6 +1741,8 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
                         f"{', '.join(_home.WORDS)}.")
     if not isinstance(manifest.hub.get("savepoints", True), bool):
         errors.append(f"[hub] savepoints must be true or false (got {manifest.hub['savepoints']!r})")
+    if not isinstance(manifest.hub.get("own_things", False), bool):
+        errors.append(f"[hub] own_things must be true or false (got {manifest.hub['own_things']!r})")
 
     # (a4) a hub that is a room of yours: nothing below makes sense while that room can't be the hub
     if manifest.hub_wrong:
@@ -1963,6 +2024,11 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
                 errors.extend(perr)
                 warnings.extend(pwarn)
 
+    if home.own_things:
+        terr, twarn = _lint_things(manifest, home)
+        errors.extend(terr)
+        warnings.extend(twarn)
+
     # (g4) ... and the numbers the ROOMS use: windows keep the automatic flags apart, but a number written in a file (a
     #      chest's `flag`, a [[flag]] table) is the same wherever the journey puts the windows.
     if deep:
@@ -1977,8 +2043,41 @@ def lint_manifest(manifest: JourneyManifest, *, deep: bool = True, rooms: bool =
     return errors, warnings
 
 
+#: What an [[on_entry]] can give that a story which has its own things begins without.
+_GIVES = ("items", "gil", "levels", "equip", "remove_items")
+
+
+def _lint_things(manifest: JourneyManifest, home: "Home") -> "tuple[list, list]":
+    """``(errors, warnings)`` about ``[hub] own_things = true``."""
+    errors, warnings, on = [], [], "[hub] own_things"
+    if not home.rows and not home.absent:
+        warnings.append(f"{on}: no row of this file is a story that the player can come back to, so nothing has its own things.")
+    for j in (j for j in manifest.journeys if j.card is None and home.rows):
+        warnings.append(f"story {j.id!r} has an `entry`, so it has no levels, gear, items and gil of its own. The player plays "
+                        f"it with what they had before the first story.")
+    shelves: dict = {}
+    for s in home.stories:
+        if (other := shelves.setdefault(s.things.shelf, s.id)) != s.id:
+            errors.append(f"{on}: by chance the kit would put the things of the stories {other!r} and {s.id!r} into one place. "
+                          f"Give one of them another `id`.")
+    shared = {**home.flag_names, **{i: i for i in home.flag_names.values()}}
+    for j in home.rows:
+        for f in j.campaigns:
+            for _i, m, raw in _campaign._member_tomls(*home.plans[f]):
+                for row in raw.get("on_entry") or []:
+                    if isinstance(row, dict) and row.get("flag") in shared and any(k in row for k in _GIVES):
+                        warnings.append(f"story {j.id!r}: an [[on_entry]] of {m.name} gives or takes things, and its flag "
+                                        f"{row['flag']!r} is one that all stories share. *Start over* leaves that set, but the "
+                                        f"story begins with a New Game's things again, and this doesn't happen any more. Give "
+                                        f"it a story flag of its own room.")
+        if own := sorted(custom_characters(home.plans[f] for f in j.campaigns)):
+            warnings.append(f"story {j.id!r}: {', '.join(own)} {'is a character' if len(own) == 1 else 'are characters'} that "
+                            f"your mod adds. Their level and gear stay the same in every story.")
+    return errors, warnings
+
+
 #: What a [hub] that is a room of yours can say besides. The other keys are about a hub that is generated.
-_HUB_ROOM_KEYS = ("room", "campaign", "id", "name", "order", "words", "savepoints")
+_HUB_ROOM_KEYS = ("room", "campaign", "id", "name", "order", "words", "savepoints", "own_things")
 
 
 def _not_offered(manifest: JourneyManifest, home: "Home", raw: dict) -> list:
@@ -2004,7 +2103,8 @@ def _wrong_ways(manifest: JourneyManifest, home: "Home", raw: dict, game) -> lis
     """What is wrong with the ways out of the hub's room (``raw``): those that lead to a room which a deploy of the file does
     not install, and into the original game with a menu row like any other."""
     there = {manifest.hub.get("id"), *_pack.ENGINE_IDS, *(m.new_id for plan, _dir in home.plans.values() for m in plan.members),
-             *(j.entry.field for j in manifest.journeys if j.is_bare)}
+             *(j.entry.field for j in manifest.journeys if j.is_bare),
+             *(s.get("to_real") for plan, _dir in home.plans.values() for s in plan.seams)}      # its author said so
     from .newgame import NEWGAME_FIELD, folders_with_field
     out, made = [], None
     for what, dest in dict.fromkeys((w.what, w.dest) for w in _ways(raw)):
@@ -2500,7 +2600,8 @@ def _lint_journey(j: Journey, plans: dict, errors: list, warnings: list, home: H
     wrong, said = _start_problems(j, plans, journey_flags)
     errors.extend(f"story {j.id!r}: {bad}" for bad in wrong)
     warnings.extend(f"story {j.id!r}: {note}" for note in said)
-    if not j.is_bare and any(j.seed.raw.get(k) is not None for k in ("inventory", "start_inventory", "equipment")):
+    if not j.is_bare and not home.own_things and any(
+            j.seed.raw.get(k) is not None for k in ("inventory", "start_inventory", "equipment")):
         warnings.append(f"story {j.id!r}: [journey.seed] inventory/equipment map to the MOD-GLOBAL New-Game "
                         f"CSVs (read once at New Game, SHARED across every story of the hub) -- clean only "
                         f"for a hub with one story, and shadowed under the campaigns' --no-warp deploy unless "
@@ -2588,9 +2689,7 @@ def _lets_zidane_join(row) -> bool:
         return any(map(_lets_zidane_join, row))
     if not isinstance(row, dict):
         return False
-    party = row.get("party")
-    joins = _people_in(row.get("party_add")) + _people_in(party.get("add") if isinstance(party, dict) else None)
-    return _home.ZIDANE in joins or any(_lets_zidane_join(v) for v in row.values())
+    return _home.ZIDANE in _joining(row) or any(_lets_zidane_join(v) for v in row.values())
 
 
 def _people_in(names) -> list:
@@ -3017,13 +3116,16 @@ class NewHub(NamedTuple):
                 return str(p)
         return None
 
-    def write(self, folder) -> Path:
-        """Write both, and return the journeys.toml. Never over a file that is there."""
-        if self.taken(folder):
-            raise JourneyError(f"{self.taken(folder)} is there already. Nothing was written.")
+    def write(self, folder, *, again=False) -> Path:
+        """Write both, and return the journeys.toml. Never over a file that is there. ``again``: that one is written anew,
+        and a room that is there stays as its author made it."""
         path, room = Path(folder) / "journeys.toml", Path(folder) / self.room
+        there = self.taken(folder)
+        if there and not (again and Path(there) in (path, room) and not (room.parent / "campaign.toml").exists()):
+            raise JourneyError(f"{there} is there already. Nothing was written.")
         room.parent.mkdir(parents=True, exist_ok=True)
-        room.write_text(self.room_text, encoding="utf-8", newline="\n")
+        if not room.exists():
+            room.write_text(self.room_text, encoding="utf-8", newline="\n")
         path.write_text(self.journeys, encoding="utf-8", newline="\n")
         return path
 
@@ -3052,24 +3154,29 @@ def hub_name_for(root, stories) -> str:
     return f"{_story_row(Path(root), {'campaigns': first}, 0).name} Hub" if first else "World Hub"
 
 
-def new_hub(*, hub_name="World Hub", hub_id=None, borrow_bg=None, journeys=None, root=None) -> NewHub:
+#: What stands at the top of a new ``journeys.toml``.
+_HUB_SAYS = ("YOUR STORIES AND THEIR HUB. New Game lands in the hub, and each [[journey]] row below is a choice in its menu:",
+             " - a story of your own names its campaigns. The player can come back to the hub and go on with it later;",
+             "   one save holds them all.",
+             " - a row with an `entry` warps into a field that is installed already, from the start at every pick.",
+             "Add a row for each (GUI: 'Add story...'), then deploy + point New Game at the hub. docs/JOURNEYS.md")
+
+
+def new_hub(*, hub_name="World Hub", hub_id=None, borrow_bg=None, journeys=None, root=None, says=_HUB_SAYS) -> NewHub:
     """A hub for stories of your own: a ``journeys.toml`` with a ``[[journey]]`` row for each of them
     (:func:`render_story_row`) or for a slice that is installed already (:func:`render_journey_row`), and the hub itself, a
     ROOM like any other from the start. It looks like ``borrow_bg``, by default Mognet Central, the home of FF9's moogles;
     its area and its camera follow from the picture. ``hub_id`` = :func:`free_hub_id`; None is the one its name gives.
-    ``journeys`` = list of ``{campaigns, id?}`` or ``{id, name, entry, scenario?}``; with none there are commented examples to
-    fill (in the GUI: 'Add story...'). ``root`` = the folder it is for: no story gets a number in a save whose record would
-    lie on the story flags of these campaigns. Raises :class:`ff9mapkit.hub.HubError` for a picture that no room can borrow."""
+    ``journeys`` = list of ``{campaigns, id?, note?}`` or ``{id, name, entry, scenario?}``; with none there are commented
+    examples to fill (in the GUI: 'Add story...'). ``root`` = the folder it is for: no story gets a number in a save whose
+    record would lie on the story flags of these campaigns. ``says`` = the comment at the top, line by line. Raises
+    :class:`ff9mapkit.hub.HubError` for a picture that no room can borrow."""
     from . import refarc as _refarc
     bg, area, _field = _hub.backdrop(borrow_bg or _refarc.HUB_BORROW_BG)
     spec = _hub.HubSpec(name=_hub.name_token(hub_name), id=_hub.own_id(hub_name) if hub_id is None else int(hub_id), area=area,
                         borrow_bg=bg, camera=_hub.CAMERA_FILE, narrator_model=_hub.STILTZKIN_MODEL)
     room = _hub.room_file(spec.name)
-    L = ["# YOUR STORIES AND THEIR HUB. New Game lands in the hub, and each [[journey]] row below is a choice in its menu:",
-         "#  - a story of your own names its campaigns. The player can come back to the hub and go on with it later;",
-         "#    one save holds them all.",
-         "#  - a row with an `entry` warps into a field that is installed already, from the start at every pick.",
-         "# Add a row for each (GUI: 'Add story...'), then deploy + point New Game at the hub. docs/JOURNEYS.md",
+    L = [*(f"# {s}".rstrip() for s in says),
          "",
          *([_fileformat.stamp("journeys"), ""] if any("entry" not in r for r in journeys or []) else []),
          "[hub]",
@@ -3088,7 +3195,7 @@ def new_hub(*, hub_name="World Hub", hub_id=None, borrow_bg=None, journeys=None,
                 taken.add(jid or row_id(r))
                 if (save := next(saves, None)) is None:
                     raise JourneyError("A save has no place for that many stories.")
-                row = render_story_row(r["campaigns"], jid=jid, save=save)
+                row = "".join(f"# {s}\n" for s in r.get("note", ())) + render_story_row(r["campaigns"], jid=jid, save=save)
             L += [row.rstrip("\n"), ""]
     else:
         L += ["# A story of your own, in a campaign folder beside this file (or use the GUI 'Add story...'):",
@@ -3553,10 +3660,11 @@ def build_deploy_plan(manifest: JourneyManifest, *, newgame: str = "none") -> Jo
                     joined=Joined(manifest, folder, plans=plain, ways=ways, home=home)))
                 done_folders.add(folder)
         first = next(s for s in steps if s.folder == j.entry.campaign)      # EVERY journey's, a shared campaign's too
-        first.is_entry = True
-        first.seed_blocks = _fill_blocks(first.seed_blocks or {}, {**seed_to_field_blocks(j.seed),
+        first.is_entry, straight = True, newgame == "entry" and len(manifest.journeys) == 1
+        by_the_hub = home.own_things and j.card is not None and not straight     # it gives the bag and the gear when the story begins
+        first.seed_blocks = _fill_blocks(first.seed_blocks or {}, {**({} if by_the_hub else seed_to_field_blocks(j.seed)),
                                                                    **tuning_to_field_blocks(j.tuning)}) or None
-        if newgame == "entry" and len(manifest.journeys) == 1:
+        if straight:
             if j.card is not None:
                 first.adopt = True
             elif not start.is_empty:

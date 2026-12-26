@@ -72,7 +72,8 @@ def test_a_journey_of_forks_keeps_its_fork_card(win, tmp_path):  # noqa: F811
     _fork(tmp_path, "village")
     assert win.open_journey(p)
     words = _words(win)
-    assert {"Campaigns   (2/2 made)", "forked", "your own rooms", "Fill entry from forks"} <= set(words)
+    assert {"Campaigns   (2/2 made)", "forked", "your own rooms"} <= set(words)
+    assert "Fill entry from forks" not in words, "the row names the room it starts in"
     _fork(tmp_path, "cave")
     assert win.open_journey(p)
     words = _words(win)
@@ -93,11 +94,20 @@ def test_a_region_added_to_your_own_campaigns_has_its_fork_button(win, tmp_path)
 def test_a_scaffold_nobody_forked_yet_keeps_its_playbook(win, tmp_path):  # noqa: F811
     from ff9mapkit import refarc
     arcs = refarc.ReferenceArcSet("Two arcs", refarc.load_reference_arcs().arcs[:2])
-    p = tmp_path / "journeys.toml"
-    p.write_text(refarc.render_arc_journey_toml(arcs), encoding="utf-8")
+    p = refarc.arc_hub(arcs).write(tmp_path)
     assert win.open_journey(p)
     words = _words(win)
-    assert "Fork the arcs   (0/2 forked)" in words and words.count("Fork") == 2 and "Fill entry from forks" in words
+    assert "Fork the arcs   (0/2 forked)" in words and words.count("Fork") == 2 and "Fill entry from forks" not in words
+    assert "Fill entry from forks…" not in [e[0] for e in win._command_index()]
+
+
+def test_a_scaffold_of_an_older_kit_can_still_be_filled_in(win, tmp_path):  # noqa: F811
+    p = _two(tmp_path, HUB + ROWS.format("ENTRY_MEMBER"))
+    assert win.open_journey(p) and "Fill entry from forks" in _words(win)
+    assert "Fill entry from forks…" in [e[0] for e in win._command_index()]
+    _fork(tmp_path, "village")
+    win.on_reconcile_journey()
+    assert "ENTRY_MEMBER" not in p.read_text(encoding="utf-8") and "Fill entry from forks" not in _words(win)
 
 
 def test_the_missing_campaign_message_names_both_ways_to_make_it(tmp_path):

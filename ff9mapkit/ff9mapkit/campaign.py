@@ -559,6 +559,17 @@ def set_start(text: str, *, room: str, entrance: int, card: dict, notes: "dict |
         raise CampaignError(f"{e} docs/JOURNEYS_OLDER.md says what to change by hand.") from None
 
 
+def write_card(plan: "CampaignPlan", folder, *, name=None, scenario=None) -> bool:
+    """Give the campaign in ``folder``, which was just made, the ``[journey]`` card of a story that starts in it. One that has
+    a card keeps it (False): its author may have changed it since."""
+    if plan.journey is not None:
+        return False
+    path = Path(folder) / "campaign.toml"
+    path.write_text(set_start(path.read_text(encoding="utf-8"), room=plan.entry_name, entrance=plan.entry_entrance,
+                              card={"name": name or None, "scenario": scenario}, folder=folder), encoding="utf-8", newline="\n")
+    return True
+
+
 #: What stands behind a new card's ``start_flag``.
 _USED_SAYS = "# without a hub, the first room starts the story once. This story flag remembers it."
 

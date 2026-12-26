@@ -103,7 +103,7 @@ def test_an_arcs_hub_keeps_clear_of_the_arcs_bands():
     moved = refarc.hub_id_for(aset, "FF9 Disc 1", id_base=usual - 100)
     bands = [refarc.arc_id_base(i, base=usual - 100) for i in range(len(aset.arcs))]
     assert not any(lo <= moved < lo + refarc.ARC_ID_SPAN for lo in bands)
-    assert f"id = {moved} " in refarc.render_arc_journey_toml(aset, id_base=usual - 100)
+    assert f"id = {moved}\n" in refarc.arc_hub(aset, id_base=usual - 100).room_text
 
 
 def test_a_hub_without_a_name_is_called_after_its_first_story(tmp_path):

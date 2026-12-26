@@ -1,10 +1,15 @@
 # Own things for each story: a test room
 
-Today all stories of a hub share one set of levels, gear, items and gil. Whoever comes to Highgale at level 40 goes home at
+The stories of a hub share one set of levels, gear, items and gil. Whoever comes to Highgale at level 40 goes home at
 level 22 ([the hub review](../journey-hub-review/REVIEW.md), N2). Can each story keep its own, on the engine as it is?
 
 This is one room that tries it. Somebody in it takes away what the player has, gives out what a story has, and gives the
-player's own things back later. It is a test and not a part of the kit or of the hub.
+player's own things back later.
+
+**A hub can do this too now**, with `own_things = true` ([the guide](../../ff9mapkit/docs/JOURNEYS.md#own-things-for-each-story)).
+It is off unless a hub asks for it, and stays so until this room and [the hall of two stories](../test-things/README.md) are right
+in the game. Room and hub run the same script for the trade, [`things.py`](../../ff9mapkit/ff9mapkit/things.py), so the room
+tests what the hub does.
 
 **Status:** built, played on random saves without the game (`check.py`), and played in the game by the computer on 2026-12-25:
 nothing was wrong on any arrival, the sixty trips took 4 seconds, all five mistakes made on purpose were found, and after a new
@@ -14,7 +19,7 @@ untested.
 | File | What it is |
 |---|---|
 | [`own_things.field.toml`](own_things.field.toml) | the room, field 31070: a floor, one person with a menu, a door back into the same room |
-| [`own_things.py`](own_things.py) | the script behind the menu, and the deploy |
+| [`own_things.py`](own_things.py) | the menu, the random stories and the comparing around the kit's script, and the deploy |
 | [`check.py`](check.py) | plays the menu without the game: `python studies/own-things/check.py` |
 
 ## Play it
@@ -79,7 +84,8 @@ Two things look wrong and are not:
   `gScriptVector`, which [persistent tables](../persistent-tables/PLAN.md) use too.
 - A trip writes down what the player has, then gives out what the other list says, and touches only what differs. If the list
   is not there, the player keeps what they carry. That can happen, because the lists are only in Memoria's own save file.
-- The order matters: gear before the bag, the level before the experience, and the people in the order of their numbers.
+- The order matters: first gear that differs comes off and items go, and only then gear and items come. The level before
+  the experience, and the people in the order of their numbers.
 - The first visit starts with a copy of what the player has. Then Highgale's start is written over it.
 
 ## What was read
@@ -100,14 +106,26 @@ In Memoria v2026.11.09, under `Assembly-CSharp/`. The kit's own engine is built 
 | reaching level 99 through experience is an achievement, being set to it is not | `Global/ff9play.cs` 465 |
 | paying 333, 444, 555, 666, 777, 888, 2,222 or 5,555 gil counts as buying from Stiltzkin, if the script that takes it runs on somebody with his model | `Global/EMinigame.cs` 46 |
 
-## If it holds: what the hub has to mind
+## What the hub does with it
 
-- **When to trade.** The hub has no things of its own. It trades only when the player enters another story than the one whose
-  things they carry. If they can leave the hub into the normal game, their own things have to come back at that door.
-- **A story's start** writes new numbers only for its own cast. For everybody else nothing differs, so they lose no abilities.
-- **Moonstones never move.** Four of them make an achievement, and the engine counts one more at every return.
+`own_things = true` in the `[hub]` of a `journeys.toml`. How it looks to the player is in
+[the guide](../../ff9mapkit/docs/JOURNEYS.md#own-things-for-each-story). Why it is so:
+
+- **When it trades.** Only when the player enters another story than the one whose things they carry. One more list says whose they
+  are. Coming home trades nothing, for every change of level can switch abilities off. So in the hub the player has what they had in
+  the story.
+- **A door out of the hub** gives the player's own things back first. The kit finds every warp in the hub's rooms that leads
+  to none of its own rooms or the stories'.
+- **A story's start** writes the numbers of a New Game, and only for its own cast. For everybody else nothing differs, so they lose
+  no abilities.
+- **Moonstones in the bag never move.** Four of them make an achievement, and the engine counts one more at every return. One that
+  somebody wears may: taking it off and putting it on counts nothing in the end.
 - **First take away, then give.** Two Genji pieces from home and the third from a story would unlock the set for a moment.
 - **Never in Stiltzkin's own script**, and he is the one who has the hub's menu. The amounts above would count as his sales.
+  The trade stands in an entry of the room that nobody's model belongs to.
+
+Not done:
+
 - **Support abilities** need a small patch: one command that switches an ability on. The kit's engine could have it, and on
   another engine a trip would do without.
 - **Key items** lose their mark for having been looked at.

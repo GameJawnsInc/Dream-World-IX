@@ -29,8 +29,8 @@ From a source checkout, run `py apps\ff9_workspace.pyw` with the `gui` and `asse
    Evil Forest, is five rows: *Prima Vista [tshp]*, *A. Castle*, *Alexandria*, *Prima Vista [bshp]* and
    *Evil Forest*. Click **Add selected**. Each region becomes its own campaign. You can start with one or
    two and add more later.
-5. Click **OK**. The Workspace writes a `journeys.toml` into the folder and opens it in the **Editor**
-   tab.
+5. Click **OK**. The Workspace writes a `journeys.toml` and a folder for the hub, which is a room of its own, and opens
+   the hub in the **Editor** tab.
 
 ![The list of FF9 regions, one row per visit in the story, with each region's starting field id and number of fields. This is the list as the Import tab opens it. The New Hub list has the same regions](../../../docsite/assets/shots/fork-regions_mist.png)
 
@@ -41,11 +41,13 @@ extracted the base templates yet, click **Regenerate base templates** on the Imp
 
 1. On the hub's page in the Editor tab, click **Fork all missing**. The Workspace copies each region
    from your game files. The opening's five regions take a few minutes. To start over with other regions,
-   delete the hub's folder and create it again.
-2. The folder now holds one folder per region, with one folder per field inside it. Each field has
+   delete everything in the folder that you set in step 1, and create the hub again.
+2. Beside the hub there is now one folder per region, with one folder per field inside it. Each field has
    `<NAME>.field.toml` (the project file, e.g. `PRIM_TH_CGR.field.toml`), `atlas.png` (the background
    art), and its script and text files. Fields with particle effects also have an `sps` folder.
-3. Click **Fill entry from forks**. This sets the story to start in the opening field.
+
+The story starts in the first field of the first region, so there is nothing to set. **How the story starts…**, a
+right-click on the story, changes its name, its party or its story point.
 
 ## 3. Edit a line of real dialogue
 
@@ -65,10 +67,13 @@ extracted the base templates yet, click **Regenerate base templates** on the Imp
    hub**. If they don't, the tab still points at *prima_vista*, so open the hub's row again.
 3. Click **Check hub**. The results appear in the Problems panel.
 
-With the five opening regions, expect one warning: *evil_forest* has forced warps to fields 652, 1201
-and 1205, which you didn't copy. A forced warp takes the player out of your story and into the real
-game, and a cutscene the player can't skip can get stuck there. You can deploy and play up to that point.
-To copy the missing fields too, do step 5.
+With the five opening regions, expect these warnings:
+
+- *evil_forest* has forced warps to fields 652, 1201 and 1205, which you didn't copy. A forced warp takes the player out
+  of your story and into the real game, and a cutscene the player can't skip can get stuck there. You can deploy and
+  play up to that point. To copy the missing fields too, do step 5.
+- None of the story's rooms leads back to the hub, and the story copies rooms of the original game. Both are as they
+  should be here: New Game goes straight into the story, and nobody comes back to the hub.
 
 ## 5. Patch coverage gaps (optional)
 

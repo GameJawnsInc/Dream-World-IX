@@ -540,11 +540,28 @@ def test_an_arc_that_names_a_campaign_twice_is_refused_in_the_dialog(win, tmp_pa
     assert not (tmp_path / "journeys.toml").exists()
 
 
-def test_an_arc_of_campaigns_to_come_keeps_its_template(win, tmp_path):
-    """Nothing is there to be read yet: the row says where it will begin, once somebody has filled it in."""
-    p = win._new_journey("Home", str(tmp_path), kind="multi", campaigns=["dali", "outside"])
+@pytest.mark.parametrize("folders", [["dali", "outside"], ["alexandria", "evil_forest"]], ids=["his own", "of the game"])
+def test_an_arc_of_campaigns_to_come_has_nothing_to_fill_in(win, tmp_path, folders):
+    """Nothing is there to be read yet. The story begins where the first campaign will say, so the row needs no entry."""
+    p = win._new_journey("Home", str(tmp_path), kind="multi", campaigns=folders, jid="mine", jname="My Story")
     row = _read(p)["journey"][0]
-    assert row["campaigns"] == ["dali", "outside"] and "entry" in row
+    assert row == {"id": "mine", "campaigns": folders, "save": 1} and win.manifest.hub_room.is_file()
+    # the name waits for the card: in the first fork's command, or as a comment for a campaign of the author's own
+    text = p.read_text(encoding="utf-8")
+    assert ('--story-name "My Story"' if folders[0] == "alexandria" else '[journey]  name = "My Story"') in text
+
+
+def test_one_story_needs_a_campaign(win, tmp_path):
+    with pytest.raises(ValueError, match="Campaign folders is empty"):
+        win._new_journey("Home", str(tmp_path), kind="multi", campaigns=[])
+    assert not (tmp_path / "journeys.toml").exists()
+
+
+def test_the_games_first_disc_is_one_story_with_a_hub_of_its_own(win, tmp_path):
+    p = win._new_journey("Home", str(tmp_path), kind="refarc")
+    (row,) = _read(p)["journey"]
+    assert row["id"] == "ff9_disc1" and "entry" not in row and win.manifest.hub_room.is_file()
+    assert '--story-name "FF9 -- Disc 1 spine"' in p.read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------- Add region to arc

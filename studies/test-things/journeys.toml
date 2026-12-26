@@ -1,0 +1,16 @@
+# THE HALL OF TWO STORIES. A hub whose stories have levels, gear, items and gil of their own, for ../story-hub/play_hub.py to
+# play in the game. README.md says what it is and how to take it out of the game again.
+
+format = 2
+
+[hub]
+campaign = "hall"
+own_things = true                      # what this is here to try
+
+[[journey]]
+campaigns = ["north"]
+save = 12                              # numbers that no other hub of this repository uses: one save can visit them all
+
+[[journey]]
+campaigns = ["south"]
+save = 13

@@ -321,7 +321,7 @@ direction · [[project-ff9-overworld-coast-mosaic]]'s LAW INDEX (its first ~165 
 - Click authoring — ★★ Rungs 0-4 + 6a-6d owner-confirmed; BOTH lanes merge on regenerate; 7e+7f built, Trace carries its own rig; 7b+7d playtests deployed 30700-30702 → `studies/click-authoring/PLAN.md`
 - Path D, the genuinely new 3rd overworld — ★★★ rungs 0-6 ALL DONE, ladder complete: the 9013 round trip owner-confirmed, bench 30950 entry + "!"-Confirm exit; next = §8 polish at owner's call → `studies/path-d-new-world/rung6/`; laws → [[project-ff9-overhang-context-law]]
 - The hub as a home, with its stories — built, tested offline; not yet in the game: `py studies/story-hub/play_hub.py --deploy` plays it there → `studies/journey-hub-review/ARCHITECTURE.md`
-- Own levels, gear, items and gil for each story of a hub — test room 31070 built, checked offline; awaits the owner's playtest → `studies/own-things/README.md`
+- Own levels, gear, items and gil for each story of a hub — `[hub] own_things`, built, off by default; first play test room 31070 → `studies/own-things/README.md`
 - Highgale Heights (the second from-scratch zone, 14 rooms) — painted and walked; its story is being wired into them → `py tools/zone.py status studies/aerie-campaign`
 - In-game 100%-completion Journal — ★★ catalog LIVE, marks owner-confirmed in play; d1.prima-vista authored; worksheets + editor built; next = more sections → `studies/completion-journal/PLAN.md`
 - Field painting guide — Photoshop method + targets measured from the Moguri art + brief/check tools; written, not yet used by a painter → `studies/field-painting/GUIDE.md`

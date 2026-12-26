@@ -145,16 +145,15 @@ connect themselves at deploy. [JOURNEYS.md](../JOURNEYS.md#how-one-campaign-lead
 
 ### FF9's own story, region by region
 
-The kit writes a starting file that follows disc 1. It has a generated hub and one story through 12 regions:
+The kit writes a starting file that follows disc 1. It has a hub and one story through 12 regions:
 
 ```powershell
-ff9mapkit reference-arcs                             # list the regions
-ff9mapkit reference-arcs --emit .                    # write ./journeys.toml
-ff9mapkit reference-arcs --reconcile journeys.toml   # after forking them
+ff9mapkit reference-arcs             # list the regions
+ff9mapkit reference-arcs --emit .    # write ./journeys.toml, and the hub's room
 ```
 
-The commands to fork each region are at the top of the new file. `--reconcile` then fills in the field that the story
-starts in.
+The commands to fork each region are at the top of the new file. The first one also writes the story's card into the
+campaign that it makes, so there is nothing to fill in afterwards: fork, check and deploy.
 
 ### A file from before the hub was a home
 

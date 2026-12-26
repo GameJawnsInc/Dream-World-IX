@@ -1,0 +1,21 @@
+format = 2
+
+[campaign]
+name            = "Test story: the south"
+mod_folder      = "FF9CustomMap-test_things_south"
+id_base         = 31092
+flags_per_field = 16
+entry_field     = "TH_SOUTH"
+entry_entrance  = 0
+
+[journey]
+name = "The south"
+party = ["zidane"]
+
+[[field]]
+name = "TH_SOUTH"
+source = 0
+id = 31092
+mode = "editable"
+toml = "TH_SOUTH/th_south.field.toml"
+flags = 12400

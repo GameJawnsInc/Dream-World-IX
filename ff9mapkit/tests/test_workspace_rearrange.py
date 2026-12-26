@@ -456,3 +456,23 @@ def test_numbers_that_can_not_be_written_down_are_said(win, stories, tmp_path):
     assert WRITE in _offers(win, win._root_items[0])                                   # the other campaign says none
     stories.write_text("[hub\n", encoding="utf-8")
     assert WRITE not in _offers(win, win._root_items[0])                               # nothing here can be read any more
+
+
+# ---------------------------------------------------------------- things of its own for each story
+def test_the_hub_gives_each_story_its_own_things(win, tmp_path):  # noqa: F811
+    _aerie(tmp_path)
+    _village(tmp_path)
+    hub, asked = _hub(win, tmp_path, '\n[[journey]]\ncampaigns = ["aerie"]\n\n[[journey]]\ncampaigns = ["village"]\n'), []
+    win._confirm = lambda title, text, **kw: asked.append(text) or len(asked) > 1            # no, and then yes
+    win.tree.setCurrentItem(win._root_items[0])
+    _pump()
+    assert "one set for all stories" in win.insp_body.text()
+    _link(win, "ownthings")
+    assert "own_things" not in _read(hub)["hub"] and "Nobody has tried this in the game yet." in asked[0]
+    _pick(win, win._root_items[0], "Own things for each story…")
+    assert _read(hub)["hub"]["own_things"] is True and win.manifest.hub["own_things"] is True
+    win.tree.setCurrentItem(win._root_items[0])
+    _pump()
+    assert "each story has its own" in win.insp_body.text()
+    _pick(win, win._root_items[0], "One set of things for all stories…")
+    assert "own_things" not in _read(hub)["hub"]

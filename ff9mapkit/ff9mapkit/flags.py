@@ -79,7 +79,8 @@ RESULT_WORD_CAP = NAMEPLATE_EXPLORED_FLOOR // 8 - 2   # 2004: the last gEventGlo
                                                # floor above it -- the [[qte]]/[[numeric_input]]
                                                # `result` caps derive from this, so a floor move
                                                # can never strand them again (the 172c8b98 lesson)
-QTE_SCRATCH_FLOOR = 16144                      # bytes 2018-2031: the [[qte]] modal scratch (content/qte.py)
+QTE_SCRATCH_FLOOR = 16144                      # bytes 2018-2031: the [[qte]] modal scratch (content/qte.py). A hub's
+                                               # trade of things uses 2018-2028 while it runs (things.py)
 COOP_CELLS_FLOOR = 16256                       # bytes 2032-2039: the netsync co-op cells (engine-written)
 CHOICE_SCRATCH_FLOOR = 16320                   # byte 2040: engine/kit-owned choice mask scratch
 SAFE_CUSTOM_END = NAMEPLATE_EXPLORED_FLOOR     # THE NUMBER TO PRINT. The custom band is

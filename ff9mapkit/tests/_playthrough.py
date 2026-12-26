@@ -5,14 +5,16 @@ engine keeps them (``EBin.GetVariableValueInternal`` / ``SetVariableValueInterna
 place see each other. The party has four places in order (``EventEngine.partyadd``, ``PARTYDELETE``). A window with rows
 stops for the player: the next label of ``picks``, which has to be one of the rows on show. ``free`` = the player can
 walk (``DisableMove``, ``EnableMove``). ``bag``, ``gil``, ``levels``, ``gear`` (five slots a character) and ``knows`` go
-by the engine's own rules (``ff9item``, ``CharacterEquipment.Change``). ``Field()`` ends the script
+by the engine's own rules (``ff9item``, ``CharacterEquipment.Change``), and so do ``exp``, ``hp`` and ``mp``, whose numbers
+are made up. ``lists`` are the engine's saved ones (``gScriptVector``). ``Field()`` ends the script
 and runs the Main_Init of the room it leads to; a room that does it in its first tick, before any Wait, is an error, for
 the engine drops that one (``EventEngine.StartEvents``). An opcode that touches none of this does nothing."""
 import re
+from functools import lru_cache
 from pathlib import Path
 
 from ._ebengine import _ARITH, _wrap26
-from ff9mapkit import build, dialogue
+from ff9mapkit import build, dialogue, things
 from ff9mapkit.content import gateway, region
 from ff9mapkit.eb import EbScript, disasm as D, opcodes
 from ff9mapkit.eb.model import pack_entry
@@ -51,6 +53,8 @@ class Game:
         self.save, self.map = bytearray(2048), bytearray(80)
         self.places = [*party, None, None, None, None][:4]
         self.bag, self.gil, self.levels, self.gear, self.knows = {}, 0, {}, {}, set()
+        self.exp, self.hp, self.mp, self.lists = {}, {}, {}, {}
+        self.shared = {}                             # {field id: {entry: the trade of a hub (ff9mapkit.things)}}
         self.at, self.trail = None, []
         self.picks, self.shown = [], []
         self._mask, self._picked = -1, 0
@@ -82,7 +86,34 @@ class Game:
 
     # -- the script -----------------------------------------------------------------------------
     def _value(self, x):
+        if isinstance(x, tuple):                     # a saved list: how long it is, or one of its numbers
+            cells = self.lists.get(x[0], [])
+            return len(cells) if len(x) == 1 else cells[x[1]] if 0 <= x[1] < len(cells) else 0
         return self[x] if isinstance(x, str) else x
+
+    def _store(self, ref, value: int) -> None:
+        """``SetVariableValue``: one past its end a list grows by one, and anything further is dropped."""
+        if isinstance(ref, str):
+            self[ref] = value
+        elif len(ref) == 1:
+            cells = self.lists.setdefault(ref[0], [])
+            cells[:] = (cells + [0] * (value - len(cells)))[:value]
+        else:
+            cells = self.lists.setdefault(ref[0], []) if ref[1] == 0 else self.lists.get(ref[0], [])
+            if 0 <= ref[1] <= len(cells):
+                cells[ref[1]:ref[1] + 1] = [value]
+
+    def level(self, who: int) -> int:
+        return self.levels.get(who, 1)
+
+    def most(self, who: int) -> tuple:
+        """The most HP and MP that somebody can have."""
+        return 90 + 60 * self.level(who), 20 + 8 * self.level(who)
+
+    def points(self, who: int) -> tuple:
+        """HP and MP: full until something takes from them."""
+        most = self.most(who)
+        return min(self.hp.get(who, most[0]), most[0]), min(self.mp.get(who, most[1]), most[1])
 
     def _eval(self, text: str) -> int:
         st: list = []
@@ -105,13 +136,21 @@ class Game:
             elif tok == "flex(10,1)":                # PARTY_MEMBER
                 who = self.places[self._value(st.pop())]
                 st.append(NOBODY if who is None else who)
+            elif tok in ("B_VECTOR", "B_VECTOR_SIZE"):
+                last = [self._value(st.pop()) for _ in range(1 + (tok == "B_VECTOR"))]
+                st.append(tuple(reversed(last)))
+            elif tok in _PERSON:
+                args = [self._value(st.pop()) for _ in range(1 + (tok == "flex(12,2)"))]
+                st.append(_PERSON[tok](self, *reversed(args)))
+            elif tok == "B_AND":
+                st.append(self._value(st.pop()) & self._value(st.pop()))
             elif tok == "B_KEYON":                   # the button is only asked for while the player presses it
                 st[-1] = 1
             elif tok == "B_NOT":
                 st.append(int(not self._value(st.pop())))
             elif tok in ("B_LET", "B_OR_LET"):
                 value, ref = self._value(st.pop()), st.pop()
-                self[ref] = value | self[ref] if tok == "B_OR_LET" else value
+                self._store(ref, value | self[ref] if tok == "B_OR_LET" else value)
                 st.append(value)
             elif tok == "B_PARTYADD":
                 st.append(int(self._join(self._value(st.pop()))))
@@ -121,6 +160,14 @@ class Game:
                 assert rule, f"no rule for {tok!r} in {text!r}"
                 st.append(_wrap26(int(rule(a, b))))
         return self._value(st[-1])
+
+    def _set_level(self, who: int, level: int) -> None:
+        """``FF9Play_Build``: another level brings its own experience, and HP and MP are no more than it allows."""
+        if level != self.level(who):
+            self.exp[who] = _experience(level)
+        have = self.points(who)
+        self.levels[who] = level
+        self.hp[who], self.mp[who] = map(min, have, self.most(who))
 
     def _join(self, who: int) -> bool:
         """``partyadd``: True = it failed."""
@@ -162,7 +209,7 @@ class Game:
             self._picked = rows.index(pick)
 
     def run(self, body: bytes) -> "Game":
-        ins_at = {i.off: i for i in D.iter_code(body, 0, len(body))}
+        ins_at = _decoded(bytes(body))
         pc, last, steps = 0, 0, 0
         while pc < len(body):
             steps += 1
@@ -170,7 +217,7 @@ class Game:
             ins = ins_at[pc]
             pc = ins.end
             if ins.op == 0x05:
-                last = self._eval(D.pretty_expr(body, ins.off + 1)[0])
+                last = self._eval(_expression(bytes(body), ins.off))
             elif ins.op in (0x01, 0x02, 0x03):
                 if ins.op == 0x01 or bool(last) == (ins.op == 0x03):
                     pc = D.jump_target(ins)
@@ -189,6 +236,8 @@ class Game:
                 self._window(ins.args[-1])
             elif ins.op == 0x14 and ins.args[1] == 250:  # RunScriptSync on the player
                 self.run(self.steps[self.at][ins.args[2]])
+            elif ins.op == 0x14 and ins.args[1] in self.shared.get(self.at, ()):
+                self.run(self.shared[self.at][ins.args[1]])
             elif ins.op == 0xDD:                     # RemoveParty
                 who = self._operand(body, ins)
                 self.places = [None if p == who else p for p in self.places]
@@ -204,8 +253,14 @@ class Game:
             elif ins.op == 0x112:                    # SetCharacterEquipment
                 self._wear(*self._operands(body, ins))
             elif ins.op == 0x113:                    # SetCharacterLevel
-                who, level = self._operands(body, ins)
-                self.levels[who] = level
+                self._set_level(*self._operands(body, ins))
+            elif ins.op == 0x114:                    # SetCharacterExp: it can raise the level, and never lowers it
+                who, self.exp[who] = self._operands(body, ins)
+                while self.exp[who] >= _experience(self.level(who) + 1):
+                    self.levels[who] = self.level(who) + 1
+            elif ins.op in (0xF1, 0xF2):             # SetHP, SetMP: 9999 and 999 are all of it
+                who, n = self._operands(body, ins)
+                (self.hp if ins.op == 0xF1 else self.mp)[who] = min(n, self.most(who)[ins.op - 0xF1])
             elif ins.op == 0x2B:                     # Field
                 assert not self._first_tick, "a warp in the first tick of a room: the engine drops it"
                 return self.enter(self._operand(body, ins))
@@ -276,6 +331,8 @@ class Built(Game):
                      if not script.entry(e).empty and [f.tag for f in script.entry(e).funcs] == [0]}
             order = sorted(beats, key=lambda e: started.index(e) if e in started else len(started))
             self.beats[int(room)] = [beats[e] for e in order if _at_once(beats[e])]
+            self.shared[int(room)] = {e: _function(script, e, things.TAG) for e in range(1, len(script.entries))
+                                      if _does(_function(script, e, things.TAG), things.SET_EXP)}
             self.steps[int(room)] = {tag: body for e in entries for tag, body in e.items() if tag > 3}
             mes = next(Path(dist).rglob(f"us/field/{block}.mes"), None)
             self.texts_of[int(room)] = {n: _window_text(e.text) for n, e in
@@ -313,6 +370,26 @@ class Built(Game):
         self.run(self.ates[self.at][0][:-3])
         assert self.picks == [], f"never asked for {self.picks}"
         return self
+
+
+def _experience(level: int) -> int:
+    return 16 * (level - 1) ** 2
+
+
+#: What a script can ask about somebody.
+_PERSON = {"flex(12,2)": lambda g, who, slot: g.gear.get(who, [NOTHING] * 5)[slot], "flex(13,1)": Game.level,
+           "flex(14,1)": lambda g, who: g.exp.get(who, _experience(g.level(who))), "flex(15,1)": lambda g, n: _experience(n),
+           "B_CURHP": lambda g, who: g.points(who)[0], "B_CURMP": lambda g, who: g.points(who)[1]}
+
+
+@lru_cache(64)
+def _decoded(body: bytes) -> dict:
+    return {i.off: i for i in D.iter_code(body, 0, len(body))}
+
+
+@lru_cache(4096)
+def _expression(body: bytes, off: int) -> str:
+    return D.pretty_expr(body, off + 1)[0]
 
 
 def _does(body: bytes, *ops) -> bool:

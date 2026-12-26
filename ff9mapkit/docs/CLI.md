@@ -214,7 +214,7 @@ extra (UnityPy).
 |---|---|
 | `import <field>` | Fork a real field (`--editable` / `--native` / `--verbatim`, `--swap-player`, `--dialogue`, `--carry-text`, `--id` def: the next free id from 4100). |
 | `import-all` | Bulk-import a foldered, Blender-ready archive — whole game / `--pattern` zone (`--editable`). |
-| `import-chain <seed>` | Fork a connected region into a campaign (`--zones`, `--whole-zone`, `--ids <ranges>`, `--verbatim`, `--id-base`, `--out`). |
+| `import-chain <seed>` | Fork a connected region into a campaign (`--zones`, `--whole-zone`, `--ids <ranges>`, `--verbatim`, `--id-base`, `--out`). `--story-name` and `--scenario` write the card of a story that starts there. |
 | `fork-report <field>` | Preview a fork's fidelity offline (`--explain` decodes NPC talk routines). |
 | `story-trace <run…>` | Read the engine's story-write trace (`story.jsonl`, harness + s88): join each write to its instruction, or `--fork` runs to diff stock vs fork (`--strict`). |
 | `list-fields [pat]` | List real fields available to import (`--players`, `--non-zidane`). |
@@ -238,7 +238,7 @@ extra (UnityPy).
 | `lint-journey <journeys>` / `assemble-journey <journeys>` | Check a `journeys.toml`: every room of its campaigns as the build does, and that no two campaigns share a field id, a room name or a story flag / check the story, then write its hub field. |
 | `write-numbers <file>` | Write the numbers that saves go by into the rows of a hub's `journeys.toml` with its campaigns, of a `campaign.toml`, or of a room in no campaign, so that rooms and stories can be moved, added and taken out ([JOURNEYS](JOURNEYS.md#the-numbers-that-saves-go-by)). Shows what it would do (`--diff`: every line); `--apply` changes the files. `--from game`, or a mod folder or a zip, brings back the numbers that this copy of the mod has. `--new-flags` gives a campaign story flags that nothing near it has. |
 | `convert-journey <journeys>` | Make the hub a home: move how each story starts out of the `journeys.toml` onto a card in its campaign, and the generated hub into a room of yours. `--more-rooms` does one thing only: it makes a campaign of a hub that is one room, so that it can have [several](JOURNEYS.md#a-hub-of-several-rooms). Shows what it would do; `--apply` changes the files and keeps the old ones beside them. |
-| `reference-arcs` | Scaffold FF9's real story arcs: list the arc table, print the fork playbook, or emit a chained `journeys.toml`. |
+| `reference-arcs` | Scaffold FF9's real story arcs: list the arc table, print the fork playbook, or write a hub with one story that goes through the arcs. |
 | `deploy-campaign <camp>` | Reversibly install a built campaign + wire New Game (dry-run by default; `--apply`). |
 | `deploy-journey <journeys>` | Deploy a hub with all of its stories into one mod folder, with one revert (dry-run by default; `--apply`). `--separate-folders` gives each campaign its own ([JOURNEYS](JOURNEYS.md#a-mod-folder-for-each-campaign)). |
 | `newgame <id>` | Point New Game at a deployed field id (field-70 override; FMV preserved). It replaces the entry the game reads now, in whichever mod folder that is; `--mod-folder` names another. Refuses an id no mod folder has. |

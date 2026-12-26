@@ -1,0 +1,45 @@
+# TH_NORTH -- the story that gives its people something when it begins.
+
+format = 1
+
+[field]
+id = 31091
+name = "TH_NORTH"
+area = 11
+title = "Test north"
+
+[camera]
+pitch = 48.0
+distance = 4500
+fov = 42.2
+[camera.frame]
+back = 205
+front = 432
+
+[walkmesh]
+quad = [[-1220, 257], [1220, 257], [1220, -1931], [-1220, -1931]]
+frame = "world"
+
+[[layers]]
+image = "art/back.png"
+z = 4000
+[[layers]]
+image = "art/floor.png"
+z = 3000
+
+[player]
+spawn = [0, -1100]
+
+[[on_entry]]
+flag = 12384
+levels = { zidane = 15, steiner = 12 }
+gil = 900
+items = [["Ether", 5]]
+top_up = true
+[on_entry.equip]
+steiner = { weapon = "Iron Sword" }
+
+[[gateway]]                            # the right edge
+name = "home"
+to = "hub"
+zone = [[1000, 257], [1000, -1931], [1220, -1931], [1220, 257]]
