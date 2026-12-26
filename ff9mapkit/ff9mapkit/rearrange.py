@@ -515,7 +515,8 @@ def own_things(journeys_toml, on: bool) -> Change:
                  "A story begins with the levels, gear, items and gil of a New Game, and then its first room gives what its "
                  "[[on_entry]] says.",
                  "A save in which a story is under way goes on with what the player has.",
-                 "Nobody has tried this with a save from late in the game yet."] if on else [
+                 "The computer has played it in the game with two short stories. Nobody has tried it with a save from late in "
+                 "the game."] if on else [
         "What the player carries stays with them, in every story. What they had in the other stories stays in the save, and nobody "
         "gets it while this is off."]
     return out

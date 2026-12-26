@@ -432,7 +432,7 @@ def test_the_switch_puts_one_line_into_the_file_and_takes_it_out(tmp_path, town)
     path = _write(tmp_path, ROWS) if town else _hub(tmp_path, keys="")
     was = path.read_text(encoding="utf-8")
     on = rearrange.own_things(path, True)
-    assert "Nobody has tried this with a save from late in the game yet." in on.says
+    assert any("Nobody has tried it with a save from late in the game." in s for s in on.says)
     on.apply()
     assert journey.home_of(journey.load_journeys(path)).own_things and rearrange.own_things(path, True).edits == []
     more = [ln for ln in path.read_text(encoding="utf-8").splitlines() if ln not in was.splitlines()]

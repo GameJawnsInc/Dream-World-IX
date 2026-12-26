@@ -24,8 +24,8 @@ out of Stiltzkin's way: the engine counts certain amounts of gil as sales of his
 model (``EMinigame.StiltzkinAchievement``).
 
 What the engine does with each command was read in Memoria v2026.11.09 (``studies/own-things/README.md`` says where), and that
-folder has the room which tries it in the game. Played there on 2026-12-25, with
-what a New Game has and not with a save from late in the game. Pure: numbers in, bytes out.
+folder has the room which tries it in the game. It was right there on 2026-12-25, with what a New Game has. Pure: numbers
+in, bytes out.
 """
 
 from __future__ import annotations
