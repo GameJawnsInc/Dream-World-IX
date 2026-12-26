@@ -491,6 +491,36 @@ def order_stories(journeys_toml, ids) -> Change:
     return out
 
 
+#: What stands above ``own_things`` where the kit writes it.
+_OWN_THINGS_SAY = "# Every story keeps its own levels, gear, items and gil. It begins with those of a New Game."
+
+
+def own_things(journeys_toml, on: bool) -> Change:
+    """Give every story of a hub its own levels, gear, items and gil (:mod:`ff9mapkit.things`), or all of them one set again."""
+    from . import journey
+    man = journey.load_journeys(journeys_toml)
+    if not man.hub:
+        raise CampaignError(f"{man.path.name} has no [hub].")
+    if on and not any(j.card is not None for j in man.journeys):
+        raise CampaignError("No story of this hub remembers where the player left it, so none can keep things of its own. "
+                            "Make the hub a home first.")
+
+    def write(doc: Doc) -> None:
+        if on and not doc.about("hub", "own_things"):
+            return doc.insert(doc.own_end(("hub",)), [_OWN_THINGS_SAY, "own_things = true"])
+        doc.set(("hub",), "own_things", True if on else None)
+    made = _edit(journeys_toml, lambda raw: _put(raw["hub"], "own_things", True if on else None), write)
+    out = Change([made] if made else [])
+    out.says += ["Coming home changes nothing. When the player picks another story, they get what they had in that one.",
+                 "A story begins with the levels, gear, items and gil of a New Game, and then its first room gives what its "
+                 "[[on_entry]] says.",
+                 "A save in which a story is under way goes on with what the player has.",
+                 "Nobody has tried this in the game yet."] if on else [
+        "What the player carries stays with them, in every story. What they had in the other stories stays in the save, and nobody "
+        "gets it while this is off."]
+    return out
+
+
 def rename_story(journeys_toml, jid: str, name: str) -> Change:
     """Give a story another name in the hub's menu: on the card of its first campaign, or in its row when that is what says
     it. Its id stays."""

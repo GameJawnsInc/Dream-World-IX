@@ -5010,6 +5010,22 @@ class Workspace(QMainWindow):
         if then:
             self._change_hub(lambda path: rearrange.order_stories(path, then), "Moved {} " + ("up" if step < 0 else "down"), jid)
 
+    def _things_offer(self) -> list:
+        """The menu's entry for :meth:`on_own_things`, for a hub whose stories can keep something."""
+        if not any(j.card is not None for j in self.manifest.journeys):
+            return []
+        on = self.manifest.hub.get("own_things") is True
+        return [("One set of things for all stories…" if on else "Own things for each story…", lambda: self.on_own_things(not on))]
+
+    def on_own_things(self, on):
+        """Let every story of the open hub keep its own levels, gear, items and gil, or have one set for all again."""
+        ask = ("Give each story its own levels, gear, items and gil?" if on else
+               "Have one set of levels, gear, items and gil for all stories again?")
+        if self._make_change(self.journey_root, lambda path: rearrange.own_things(path, on), ask=ask) is not None:
+            self._reopen_journey()
+            self.statusBar().showMessage("Each story has its own things now. Deploy the hub's room to put it into the game" if on
+                                         else "All stories have one set of things again. Deploy the hub's room to put it into the game")
+
     def on_rename_story(self, jid):
         was = next(j.name for j in self.manifest.journeys if j.id == jid)
         self._change_hub(lambda path: self._ask_name(f"Rename {was}", was, rearrange.story_name_says(jid),
@@ -7534,7 +7550,10 @@ class Workspace(QMainWindow):
                                 self._muted("double-click (or Enter) opens it too")])
         from .homedialog import OFFERS
         what, n = self._home_offer(), len(self.manifest.journeys)
+        own = "each story has its own" if self.manifest.hub.get("own_things") is True else "one set for all stories"
         return "<br>".join([f"{n} {'story' if n == 1 else 'stories'}",
+                            *([f"levels, gear, items and gil: {own}{self._muted(' · ')}{self._link('ownthings', 'Change…')}"]
+                              if self._things_offer() else []),
                             *([self._link("hubroom", self._hub_room_words())] if self.manifest.hub_room is not None else []),
                             *([self._link("makehome", OFFERS[what][0])] if what else []),
                             self._muted("Check says whether their rooms, flags and ids fit together")])
@@ -10730,6 +10749,7 @@ class Workspace(QMainWindow):
                 what = self._home_offer()
                 if what:
                     acts.append((OFFERS[what][0], self.on_make_home))
+                acts += self._things_offer()
                 acts += self._numbers_offer(self.journey_root)
                 acts += [(f"Put back {j.name}", lambda j=j.id: self.on_put_back_story(j)) for j in self.manifest.removed]
             if self._has_multi_arc():                            # a multi-campaign arc -> grow it region-by-region
@@ -12523,6 +12543,8 @@ class Workspace(QMainWindow):
             self._open_hub_of_room()
         elif href == "makehome":
             self.on_make_home()
+        elif href == "ownthings":
+            self._things_offer()[0][1]()
         elif href.startswith("putback:"):
             self.on_put_back_room(href[len("putback:"):])
         elif href.startswith("concept:"):

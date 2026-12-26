@@ -31,7 +31,8 @@ Home has a record as well (:data:`HOME`): the party, the beat and the outpost th
 back when they come home. So a hub may stand anywhere, also in the middle of another game.
 
 Stories never share their flags (:func:`ff9mapkit.journey._flag_windows`), so those stay where they are. What does not
-come apart is what the game keeps once per save: levels, items, gil, and who has ever joined. A slice of the real game
+come apart is what the game keeps once per save: levels, items, gil, and who has ever joined. A hub that says so
+(``[hub] own_things``) trades levels, gear, items and gil at its menu (:mod:`ff9mapkit.things`). A slice of the real game
 runs on the GAME's flags, and those are one set for all: such a story starts from the beginning at every pick
 (``resume = false``), with the game's flags as a New Game has them (:data:`GAME_FLAGS`). Nothing else ever clears those.
 Somebody who came to the hub out of a normal game would lose it, so there the hub asks first (:func:`pick_body`).
@@ -49,7 +50,7 @@ from __future__ import annotations
 import zlib
 from dataclasses import dataclass, field
 
-from . import flags as _flags
+from . import flags as _flags, things as _things
 from .battle.deathrules import OUTPOST_BYTE
 from .content import behavior as _behavior, choice as _choice, event as _event, party as _party, region as _region
 from .content import startup as _startup
@@ -189,6 +190,7 @@ class Story:
     rooms: tuple = ()                # its rooms' field ids, as ranges: ((first, last), ...)
     card: Card = Card()
     clears: "Clears | None" = None   # what a start puts back to 0, so that a second one runs like the first
+    things: "_things.Things | None" = None       # None = the hub has one set of levels, gear, items and gil for all
 
     @property
     def record(self) -> Record:
@@ -233,6 +235,9 @@ class Place:
     #                                  start, and keeps no place of it
     savepoints: bool = True          # the save points of a story have a row that leads home
     at_home: bool = False            # the room is one of the hub's own, where that is a campaign: whoever gets in is home
+    own_things: bool = False         # every story has its own levels, gear, items and gil
+    inside: tuple = ()               # the field ids of the hub's rooms and the stories', as ranges: a door from the hub to
+    #                                  any other room leads out, and the player's own things have to come along
 
     def story_named(self, sid) -> "Story | None":
         return next((s for s in self.stories if s.id == sid), None)
@@ -365,6 +370,8 @@ def room_body(place: Place, room_id: int, *, ending: bool = False) -> bytes:
         alone, own = card_body(story.card), story.card.used != _flags.JOURNEY_START_FLAG
         if place.adopt:                              # the hub is there, New Game only went past it
             alone = keep_body(HOME) + alone + _region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, rec.here) + _begun(rec)
+            if story.things is not None:             # a New Game's are what a start gives anyway
+                alone += _things.carry_body(story.things.shelf)
             if own:
                 alone += _region.set_var(_region.GLOB_BOOL, _flags.JOURNEY_START_FLAG, 1)
         alone = _startup.once_body(alone, story.card.used)
@@ -420,9 +427,11 @@ def _fade_out() -> bytes:
 def begin_body(story: Story, before: bytes = b"") -> bytes:
     """Go to the story's first room and let it start: the first time, and again. ``before`` = what this room has to do
     whenever the player leaves it."""
-    return (before + keep_body(HOME) + _region.set_var(_region.GLOB_BOOL, story.record.under_way, 0)
+    own = story.things
+    first = _fade_out() + _things.call(own.shelf, own.cast) if own is not None else b""      # out of sight
+    return (before + first + keep_body(HOME) + _region.set_var(_region.GLOB_BOOL, story.record.under_way, 0)
             + _region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, story.record.here)
-            + _event.warp(story.entry, story.entrance, fade=True))
+            + _event.warp(story.entry, story.entrance, fade=own is None))
 
 
 def _gone(story: Story) -> bytes:
@@ -439,7 +448,8 @@ def continue_body(story: Story, before: bytes = b"") -> bytes:
     rec = story.record
     back = _region.if_block(_gone(story), _region.set_var(_region.GLOB_UINT16, rec.room, story.entry)
                             + _region.set_var(_region.GLOB_INT16, rec.entrance, story.entrance)) if story.rooms else b""
-    return (before + _fade_out() + back + keep_body(HOME) + give_back_body(rec)
+    things = _things.call(story.things.shelf) if story.things is not None else b""
+    return (before + _fade_out() + things + back + keep_body(HOME) + give_back_body(rec)
             + _region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, rec.here)
             + _set(f"Global.Int16[{_region.FIELD_ENTRANCE_IDX}]", f"Global.Int16[{rec.entrance}]")
             + opcodes.run_sound_code(*_event.WARP_SOUND) + _region.field_to_var(_region.GLOB_UINT16, rec.room))
@@ -480,15 +490,18 @@ def pick_body(story: Story, windows: dict, text_ids: dict, *, window: int = 1, f
 ORIGINAL_ROOM = 50
 
 
-def original_body(windows: dict, text_ids: dict, *, window: int = 1, flags: int = 128, actor=None, before: bytes = b"") -> bytes:
+def original_body(windows: dict, text_ids: dict, *, window: int = 1, flags: int = 128, actor=None, before: bytes = b"",
+                  own_things: bool = False) -> bytes:
     """What the hub's menu does when the player picks the original game: ask, for nothing there leads back here, and start it
     as a New Game does: with its story flags clear, at story 0, with Zidane alone. The stories keep their places in the save.
-    ``windows`` = :func:`original_windows`, the rest as in :func:`pick_body`."""
+    ``windows`` = :func:`original_windows`, the rest as in :func:`pick_body`. With ``own_things`` everybody also has the levels
+    and the gear of a New Game, and the player its bag and its gil. Without them they keep what they have."""
     go = f"Map.Bit[{_party.PARTY_SCRATCH}]"
 
     def ask(name):
         return ask_body(windows[name], text_ids[name], [_set(go, "const(1)"), b""], window=window, flags=flags, actor=actor)
-    start = (before + _fade_out() + clear_body(Clears((GAME_FLAGS,))) + _region.set_var(_region.GLOB_UINT16, OUTPOST_BYTE, 0)
+    things = _things.call(_things.HOME, _things.EVERYBODY) if own_things else b""
+    start = (before + _fade_out() + things + clear_body(Clears((GAME_FLAGS,))) + _region.set_var(_region.GLOB_UINT16, OUTPOST_BYTE, 0)
              + _region.set_var(_region.GLOB_BYTE, CURRENT_BYTE, 0) + card_body(Card()) + _event.warp(ORIGINAL_ROOM, 0))
     return (_set(go, "const(0)")
             + _region.if_else(_region.cond_truthy(_region.GLOB_UINT16, _startup.SCENARIO_BYTE), ask("again"), ask("begin"))
@@ -532,6 +545,8 @@ WORDS = {
     "leave_yes": "Go home",
     "leave_no": "Stay here",
 }
+#: ... and what they are instead where every story has its own things.
+OWN_WORDS = {"again": "Begin it again from the start?\nYour place in it is lost,\nand everything you have in it."}
 
 
 def _window(prompt: str, *rows: str, default: int = 0) -> dict:

@@ -1437,6 +1437,10 @@ def table_id_problem(tid: "int | None", persist: bool) -> "str | None":
             return (f"persistent id {tid} is outside the persistent band "
                     f"{PERSIST_TID_LO}..{PERSIST_TID_HI}")
         return None
+    from .. import things                                # it writes its lists with the functions of this module
+    if tid is not None and things.OWNER <= tid <= things.LAST:
+        return (f"id {tid} is one of those that a hub keeps the things of its stories in ({things.OWNER}..{things.LAST}) "
+                "-- pick another")
     if tid is not None and PERSIST_RESERVED_LO <= tid <= PERSIST_RESERVED_HI:
         return (f"id {tid} is inside the reserved persistent band "
                 f"{PERSIST_RESERVED_LO}..{PERSIST_RESERVED_HI} -- add persist = true (payload ids "

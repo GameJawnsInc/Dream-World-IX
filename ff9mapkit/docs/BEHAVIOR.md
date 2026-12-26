@@ -765,8 +765,8 @@ table = "sched"                      # engine instead of N unrolled bands
 - **Everything re-seeds at every field entry** (and `~ → Reload`): tables get their
   declared values, counters get 0 — deterministic per-session state, never a stale
   save tail (the seed truncates first). Vector ids allocate from 1000 per field
-  (`id = N` overrides — anywhere but the reserved band 6000000..7999999; the ids are
-  save-global, which the re-seed makes harmless). The one exception is a
+  (`id = N` overrides — anywhere but the reserved bands 6000000..7999999 and
+  8600000..16600001; the ids are save-global, which the re-seed makes harmless). The one exception is a
   **persistent table** (`persist = true`, below), which is deliberately NOT re-seeded.
 - **Reading**: `counter_ge` / `counter_le` / `counter_eq = ["wave", 2]` gate branches
   on a counter; `table_ge` / `table_le` / `table_eq = ["sched", index, n]` compare a

@@ -86,6 +86,7 @@ from . import eventanim as _eventanim
 from . import fileformat as _fileformat     # the format = N line: a newer file is refused, an older one upgraded
 from . import flags as _flags
 from . import home as _home
+from . import things as _things
 from . import hometoml as _hometoml
 from . import items as _items
 from . import itemstats as _itemstats
@@ -8685,6 +8686,21 @@ def _apply_journey_start(project: FieldProject, eb: bytes) -> bytes:
     return _ebedit.insert_in_function(eb, 0, 0, 0, _startup.once_body(body, _flags.JOURNEY_START_FLAG))
 
 
+def _is_home(project: FieldProject, place) -> bool:
+    """Whether the room is the hub's, or another one that offers the stories: whoever gets in has left theirs."""
+    return project.id == place.hub or place.at_home or _hometoml.offers_stories(project.raw)
+
+
+def _apply_things(project: FieldProject, eb: bytes) -> bytes:
+    """Where every story has its own levels, gear, items and gil: put the trade into a room whose menu asks for it, and give
+    the player's own things back at every way out of the hub (:mod:`ff9mapkit.things`). Any other room -> unchanged."""
+    place = project.home
+    if place is None or not place.own_things or not _is_home(project, place):
+        return eb
+    return _things.seat(_things.guard_exits(eb, place.inside), [s.things for s in place.stories if s.things is not None],
+                        reserve_party_band="verbatim_eb" in project.raw)
+
+
 def _apply_home(project: FieldProject, eb: bytes) -> bytes:
     """A room of a story remembers that the player is in it, and the first one starts the story; every room of the hub, and
     every other one that offers the stories, puts away the one the player comes from (:mod:`ff9mapkit.home`). At the very top
@@ -8694,7 +8710,7 @@ def _apply_home(project: FieldProject, eb: bytes) -> bytes:
         return eb
     if not place.stories:
         body = b""
-    elif project.id == place.hub or place.at_home or _hometoml.offers_stories(project.raw):      # at whatever id it is built
+    elif _is_home(project, place):                       # at whatever id it is built
         body = _home.arrival_body(place.stories)
     else:
         body = _home.room_body(place, project.id, ending=_hometoml.ending_room(project.raw, place))
@@ -8745,7 +8761,8 @@ def _menu_body(project: FieldProject, ch: dict, ct: dict, *, who: str, npc_slots
             story, windows = stories[o[_hometoml.STORY]]
             opens = windows, ct["stories"][o[_hometoml.STORY]]
             look = {"window": window, "flags": flags, "actor": uid, "before": acts.get("pre_warp", b"")}
-            bodies.append(_home.pick_body(story, *opens, **look) if story else _home.original_body(*opens, **look))
+            bodies.append(_home.pick_body(story, *opens, **look) if story else _home.original_body(
+                *opens, **look, own_things=project.home is not None and project.home.own_things))
         else:
             bodies.append(_choice.option_body(o, replies.get(oi), **acts))
     setup, _ = _choice.pre_choose(ch)
@@ -13843,7 +13860,7 @@ def build_field(project: FieldProject, layout: ModLayout, *, langs=LANGS) -> Fie
                 from .content import textcarry as _textcarry
                 suffix = _textcarry.carried_mes_body(carry_plan, lang)
         eb = _apply_journey_start(project, eb)                  # LAST, so it runs FIRST (both paths meet here)
-        eb = _apply_home(project, eb)
+        eb = _apply_things(project, _apply_home(project, eb))
         layout.eb_path(lang, f"EVT_{project.name}.eb.bytes").write_bytes(eb)
         mes_parts[lang] = (base, inplace, suffix)
         _shipped_ebs.append(eb)
