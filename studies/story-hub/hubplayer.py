@@ -265,8 +265,8 @@ class Player:
         return (st.player_x, st.player_z) if st.player_x is not None else (float("inf"),) * 2
 
     def go(self, room: Room, x: float, z: float, *, into: bool = False, clear_of=()) -> None:
-        """Walk to a place in the room, clear of its doors and of the zones in ``clear_of``. ``into`` = a scene begins there: the walk is over as soon as the
-        player can't move. Whoever calls looks where the player ended (:meth:`where`), or tries another place."""
+        """Walk to a place in the room, clear of its doors and of the zones in ``clear_of``. ``into`` = a scene begins there: the walk
+        is over as soon as the player can't move. Whoever calls looks where the player ended (:meth:`where`), or tries another place."""
         try:
             if room.floor is not None:
                 self.g.route_to(x, z, smooth=True, unstick=True, basis="prior", prior=self._prior(room), walkmesh=room.floor,

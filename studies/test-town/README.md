@@ -11,7 +11,7 @@ the game too:
 - **somebody who waits for the end of a story**: the inn's guest is there once the tale is finished
 - **the original game's row** in the menu
 
-**Status:** built, and played without the game. It has not run in the game yet.
+**Status:** built, and the computer played it in the game on 2026-12-25. Everything in the list above holds.
 
 | Room | Field | What is in it |
 |---|---|---|
@@ -40,11 +40,14 @@ py tools/deploy_journey.py studies/test-town/journeys.toml --separate-folders --
 
 The deploy leaves *New Game* as it is. A hub usually goes into one mod folder. This one goes into a folder for each campaign, so
 that both ways are played. It adds two mod folders, `FF9CustomMap-test_town` and `FF9CustomMap-test_tale`, and
-puts them at the top of the game's mod list. This takes both out again:
+puts them at the top of the game's mod list. After one deploy, this takes both out again:
 
 ```bash
 py tools/scroll_out/journey-31080/revert_journey.py
 ```
+
+It takes back one deploy. After a second one (each `play_hub.py --deploy` is one) it puts the first one's folders back: then untick
+both in the launcher (*MODS ▸ Installed Mods*) and delete them by hand.
 
 The hub's own undo lies beside it, in `journey-4650/`. Neither touches the other.
 

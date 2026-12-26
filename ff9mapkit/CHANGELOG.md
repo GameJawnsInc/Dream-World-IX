@@ -9,10 +9,12 @@ versioning is [SemVer](https://semver.org). The Blender add-on has its own versi
 
 - **Several `[[on_entry]]` rows run in the order of the file.** In a room with much in it the later ones ran first, so one that
   needed what an earlier one had done found nothing. Build the room again to get it.
+- **A room in which nobody speaks has a text file too.** Without one the game wrote an error into its log on every visit.
 
 ### Added — the hub is a home
 
-The test harness has played the ways between a hub and two stories in the game. Nobody has played the rest yet.
+The test harness has played this in the game: the ways between a hub and two stories, a hub of several rooms, a wait for the
+end of a story, and the original game's row. Nobody has played the rest yet.
 
 - **The player can come back to the hub.** One save holds every story. The hub's menu begins one, goes on with one
   where the player left it (*Continue*), starts it over, and marks the finished ones. Each story has a place, a party,

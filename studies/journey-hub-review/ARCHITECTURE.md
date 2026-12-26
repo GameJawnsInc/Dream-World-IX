@@ -338,11 +338,23 @@ That part waits for the [test room](../own-things/README.md).
 2. **Numbers written down** (parts 2 and 4), before anything is released. *Done.*
 3. **Battles that belong to a story** (part 3). *Done.*
 4. **Songs and models** (the end of part 3). *Done.*
-5. **One command that plays the hub in the game.** *Written, and not run there yet:*
+5. **One command that plays the hub in the game.** *Done, run there on 2026-12-25:*
    [`play_hub.py`](../story-hub/README.md#let-the-computer-play-it) goes through the hub's list, the test room and a
    [test town](../test-town/README.md) with the [test harness](../../ff9mapkit/docs/TEST_HARNESS.md) and writes a report. On a
    stand-in that runs the real rooms' scripts it calls a working hub right, and finds each of 26 faults that were built in on
-   purpose. Nothing of the hub has been proven in the game until it has run there.
+   purpose. What the game has shown, in four starts of it and 16 parts, all right in the last run:
+   - **the hub of the two zones, in one mod folder:** *Begin*, *Go home*, *Continue*, *Start over*, the ending of the Village and
+     *(finished)*, and the same after a new start of the game. The party, levels, gear, bag and gil are what Highgale's file says
+   - **the test town, in a folder for each campaign:** a hub of several rooms, a door of a story that leads home into the inn,
+     *Continue* from there, somebody who waits for the end of a story (`finished`), and the original game's row, up to its
+     first line in field 50
+   - **the test room:** own levels, gear, items and gil for a story, with what a New Game has
+
+   Two faults came out, and both are repaired: the later `[[on_entry]]` rows of a full room ran first, so Highgale's old gear
+   stayed in the bag, and a room in which nobody speaks had no text file, which was an error in the game's log on every visit.
+   Not played: battles, a save at a moogle, *Start over* in Highgale, the original game beyond its first line, a hub with a save
+   from late in the game, forked slices, two stories with battles, songs or models of their own (part 3), and an update of a
+   story under an old save (parts 1, 2 and 4). No old folders were in the game, so the deploy had none to name.
 6. **What the hub can't do, and the silent mistakes** (parts 5 and 6). *Done.*
 7. **Words, one folder, a shorter guide** (part 7). *Done, but for the file that `reference-arcs` writes and the pictures.*
 8. **Levels, gear, items and gil for each story**, once the test room holds.

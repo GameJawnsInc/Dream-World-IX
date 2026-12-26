@@ -5,8 +5,8 @@ One room that two stories start from and lead back to: [Highgale Heights](../aer
 goes home from a save point, and goes on with either story later.
 
 **Status:** built, and the computer played it in the game on 2026-12-25 ([how](#let-the-computer-play-it)). All of the
-[list below](#what-to-try-in-this-order) holds. The first run found one fault, the pair's old gear left in the bag, and after
-its repair everything was right. For point 7 the test loaded the game's own autosave. Still untested: a save at a moogle, any battle, the
+[list below](#what-to-try-in-this-order) holds. It found one fault, the pair's old gear left in the bag, and after its repair
+everything was right. For point 7 the test loaded the game's own autosave. Still untested: a save at a moogle, any battle, the
 rooms that are not on its way, *Start over* in Highgale, and how it all looks to a person.
 
 | File | What it says |
@@ -82,7 +82,8 @@ While the folder stands at the top:
 To take it out again, untick the folder in the launcher (*MODS ▸ Installed Mods*): *New Game* and the rooms are as they were
 before. Only a save made in the hub's room does not load without it, an autosave too. To remove the folder as well, from the
 disk and from the list, run the `revert_journey.py` that the deploy names in its last line, in
-`tools/scroll_out/journey-4650/`.
+`tools/scroll_out/journey-4650/`. It takes back one deploy. After a second one it puts the first one's folder back, so then
+untick the folder and delete it by hand.
 
 ## What to try, in this order
 
