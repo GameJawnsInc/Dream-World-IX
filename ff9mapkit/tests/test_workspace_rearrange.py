@@ -468,7 +468,7 @@ def test_the_hub_gives_each_story_its_own_things(win, tmp_path):  # noqa: F811
     _pump()
     assert "one set for all stories" in win.insp_body.text()
     _link(win, "ownthings")
-    assert "own_things" not in _read(hub)["hub"] and "Nobody has tried this in the game yet." in asked[0]
+    assert "own_things" not in _read(hub)["hub"] and "Nobody has tried it with a save from late in the game." in asked[0]
     _pick(win, win._root_items[0], "Own things for each story…")
     assert _read(hub)["hub"]["own_things"] is True and win.manifest.hub["own_things"] is True
     win.tree.setCurrentItem(win._root_items[0])

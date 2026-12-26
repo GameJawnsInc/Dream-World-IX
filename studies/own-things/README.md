@@ -13,7 +13,8 @@ tests what the hub does.
 
 **Status:** built, played on random saves without the game (`check.py`), and played in the game by the computer on 2026-12-25:
 nothing was wrong on any arrival, the sixty trips took 4 seconds, all five mistakes made on purpose were found, and after a new
-start of the game *Go home* gave everything back. That was with what a New Game has. A save from late in the game is still
+start of the game *Go home* gave everything back. One trade took 0.2 to 0.5 seconds from the pick to its window, and the
+picture stood still for less than half a second of it. That was with what a New Game has. A save from late in the game is still
 untested.
 
 | File | What it is |

@@ -53,6 +53,9 @@ list. After one deploy, this takes it out (after a second one it goes back to th
 py tools/scroll_out/journey-31090/revert_journey.py
 ```
 
+Run it from the main checkout. It uses the kit of the checkout that made the deploy, so keep that worktree until then, or
+merge its branch first.
+
 ## Numbers
 
 Its stories have the numbers 12 and 13 in a save, which no other hub here uses, so one save can visit them all.
